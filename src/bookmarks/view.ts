@@ -1,5 +1,7 @@
 import { searchArtists, spotifyErrorMessage } from '../spotify/api'
 import { escapeHtml } from '../listening/shared'
+import { iconCheck } from '../ui/icons'
+import type { BookmarkKind } from '../api/bookmarks'
 import {
   isBookmarked,
   loadBookmarks,
@@ -13,6 +15,7 @@ export interface BookmarksViewOpts {
   market: string
   onBack: () => void
   onOpenArtist: (artistId: string) => void
+  onOpenAlbum: (albumId: string) => void
 }
 
 interface ArtistItem {
@@ -69,14 +72,67 @@ function artistRowHtml(artist: ArtistItem, bookmarked: boolean): string {
         <button
           type="button"
           class="feed-btn feed-bookmark bookmark-toggle${bookmarked ? ' is-active' : ''}"
-          data-artist-id="${escapeHtml(artist.id)}"
-          data-artist-name="${escapeHtml(artist.name)}"
-          data-artist-image="${escapeHtml(artist.imageUrl ?? '')}"
-          data-artist-genres="${escapeHtml(artist.genres.join('|'))}"
-          data-artist-followers="${artist.followers ?? ''}"
+          data-bookmark-kind="artist"
+          data-item-id="${escapeHtml(artist.id)}"
+          data-item-name="${escapeHtml(artist.name)}"
+          data-item-image="${escapeHtml(artist.imageUrl ?? '')}"
+          data-item-genres="${escapeHtml(artist.genres.join('|'))}"
+          data-item-followers="${artist.followers ?? ''}"
           aria-pressed="${bookmarked}"
           title="${bookmarked ? 'Remove bookmark' : 'Bookmark artist'}"
         >${bookmarked ? '★' : '☆'}</button>
+      </div>
+    </div>
+  `
+}
+
+function albumRowHtml(
+  bookmark: Bookmark,
+  kind: 'album' | 'listened_album'
+): string {
+  const payload = bookmark.payload as Partial<{
+    name: string
+    artistName: string
+    imageUrl: string | null
+    year: string | null
+    totalTracks: number | null
+  }>
+
+  const art = payload.imageUrl
+    ? `<img class="feed-art" src="${escapeHtml(payload.imageUrl)}" alt="" width="44" height="44" loading="lazy" />`
+    : `<span class="feed-art feed-art-empty" aria-hidden="true">♪</span>`
+
+  const meta = [
+    payload.artistName ?? '',
+    payload.year ?? '',
+    payload.totalTracks ? `${payload.totalTracks} tracks` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const listened = kind === 'listened_album'
+
+  return `
+    <div class="feed-row">
+      ${art}
+      <div class="feed-meta">
+        <button type="button" class="feed-title feed-title-btn album-open" data-album-id="${escapeHtml(bookmark.itemId)}">${escapeHtml(payload.name ?? bookmark.itemId)}</button>
+        ${meta ? `<span class="feed-artist">${escapeHtml(meta)}</span>` : ''}
+      </div>
+      <div class="feed-actions">
+        <button
+          type="button"
+          class="feed-btn feed-bookmark bookmark-toggle is-active"
+          data-bookmark-kind="${kind}"
+          data-item-id="${escapeHtml(bookmark.itemId)}"
+          data-item-name="${escapeHtml(payload.name ?? '')}"
+          data-item-artist="${escapeHtml(payload.artistName ?? '')}"
+          data-item-image="${escapeHtml(payload.imageUrl ?? '')}"
+          data-item-year="${escapeHtml(payload.year ?? '')}"
+          data-item-tracks="${payload.totalTracks ?? ''}"
+          aria-pressed="true"
+          title="${listened ? 'Mark as not listened' : 'Remove album bookmark'}"
+        >${listened ? iconCheck(14) : '★'}</button>
       </div>
     </div>
   `
@@ -86,7 +142,7 @@ export async function renderBookmarksView(
   root: HTMLElement,
   opts: BookmarksViewOpts
 ): Promise<void> {
-  const { userId, market, onBack } = opts
+  const { userId, market, onBack, onOpenArtist, onOpenAlbum } = opts
 
   let searchResults: ArtistItem[] = []
   await syncBookmarks(userId)
@@ -97,10 +153,10 @@ export async function renderBookmarksView(
 
       <header class="discover-header">
         <p class="eyebrow">Bookmarks</p>
-        <h1>Artist bookmarks</h1>
+        <h1>Bookmarks</h1>
         <p class="lede">
           Bookmarked artists are <strong>excluded from Discover</strong>, so the feed stays
-          new to you. Search Spotify to add or remove artists.
+          new to you. Bookmark albums to keep a shortlist, and tick the ones you've listened to.
         </p>
       </header>
 
@@ -122,8 +178,18 @@ export async function renderBookmarksView(
       </section>
 
       <section class="discover-panel">
-        <h2>Saved artists <span class="hint" id="saved-count"></span></h2>
+        <h2>Saved artists <span class="hint" id="saved-artists-count"></span></h2>
         <div id="saved-artists"></div>
+      </section>
+
+      <section class="discover-panel">
+        <h2>Saved albums <span class="hint" id="saved-albums-count"></span></h2>
+        <div id="saved-albums"></div>
+      </section>
+
+      <section class="discover-panel">
+        <h2>Listened <span class="hint" id="saved-listened-count"></span></h2>
+        <div id="saved-listened"></div>
       </section>
     </div>
   `
@@ -134,18 +200,37 @@ export async function renderBookmarksView(
   ) as HTMLInputElement
   const searchStatus = document.getElementById('artist-search-status')!
   const resultsEl = document.getElementById('artist-search-results')!
-  const savedEl = document.getElementById('saved-artists')!
-  const savedCount = document.getElementById('saved-count')!
+  const savedArtistsEl = document.getElementById('saved-artists')!
+  const savedAlbumsEl = document.getElementById('saved-albums')!
+  const savedListenedEl = document.getElementById('saved-listened')!
+  const savedArtistsCount = document.getElementById('saved-artists-count')!
+  const savedAlbumsCount = document.getElementById('saved-albums-count')!
+  const savedListenedCount = document.getElementById('saved-listened-count')!
 
   const renderSaved = (): void => {
-    const artists = loadBookmarks(userId)
+    const bookmarks = loadBookmarks(userId)
+    const artists = bookmarks
       .filter((b) => b.kind === 'artist')
       .map(bookmarkToArtist)
+    const albums = bookmarks.filter((b) => b.kind === 'album')
+    const listened = bookmarks.filter((b) => b.kind === 'listened_album')
 
-    savedCount.textContent = artists.length ? `(${artists.length})` : ''
-    savedEl.innerHTML = artists.length
+    savedArtistsCount.textContent = artists.length ? `(${artists.length})` : ''
+    savedArtistsEl.innerHTML = artists.length
       ? artists.map((artist) => artistRowHtml(artist, true)).join('')
-      : `<p class="panel-desc">No bookmarks yet. Search above to add some.</p>`
+      : `<p class="panel-desc">No artist bookmarks yet.</p>`
+
+    savedAlbumsCount.textContent = albums.length ? `(${albums.length})` : ''
+    savedAlbumsEl.innerHTML = albums.length
+      ? albums.map((bookmark) => albumRowHtml(bookmark, 'album')).join('')
+      : `<p class="panel-desc">No album bookmarks yet. Open an artist and tap ☆ on a release.</p>`
+
+    savedListenedCount.textContent = listened.length ? `(${listened.length})` : ''
+    savedListenedEl.innerHTML = listened.length
+      ? listened
+          .map((bookmark) => albumRowHtml(bookmark, 'listened_album'))
+          .join('')
+      : `<p class="panel-desc">Nothing marked as listened yet. Use the ✓ on an artist's albums.</p>`
   }
 
   const renderResults = (): void => {
@@ -180,11 +265,9 @@ export async function renderBookmarksView(
             followers: artist.followers?.total ?? null,
           }))
           renderResults()
-          if (!searchResults.length) {
-            searchStatus.textContent = 'No artists found.'
-          } else {
-            searchStatus.textContent = ''
-          }
+          searchStatus.textContent = searchResults.length
+            ? ''
+            : 'No artists found.'
         } catch (e) {
           searchStatus.textContent = spotifyErrorMessage(e)
           searchStatus.className = 'discover-note discover-note-error'
@@ -196,28 +279,50 @@ export async function renderBookmarksView(
   view.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
 
-    const openBtn = target.closest<HTMLButtonElement>('.artist-open')
-    if (openBtn) {
-      const artistId = openBtn.dataset.artistId
-      if (artistId) opts.onOpenArtist(artistId)
+    const openArtistBtn = target.closest<HTMLButtonElement>('.artist-open')
+    if (openArtistBtn) {
+      const artistId = openArtistBtn.dataset.artistId
+      if (artistId) onOpenArtist(artistId)
+      return
+    }
+
+    const openAlbumBtn = target.closest<HTMLButtonElement>('.album-open')
+    if (openAlbumBtn) {
+      const albumId = openAlbumBtn.dataset.albumId
+      if (albumId) onOpenAlbum(albumId)
       return
     }
 
     const btn = target.closest<HTMLButtonElement>('.bookmark-toggle')
     if (!btn) return
 
-    const artistId = btn.dataset.artistId
-    if (!artistId) return
+    const itemId = btn.dataset.itemId
+    if (!itemId) return
+
+    const rawKind = btn.dataset.bookmarkKind ?? 'artist'
+    const isAlbumKind = rawKind === 'album' || rawKind === 'listened_album'
+
+    const payload = isAlbumKind
+      ? {
+          name: btn.dataset.itemName ?? itemId,
+          artistName: btn.dataset.itemArtist ?? '',
+          imageUrl: btn.dataset.itemImage || null,
+          year: btn.dataset.itemYear || null,
+          totalTracks: btn.dataset.itemTracks
+            ? Number(btn.dataset.itemTracks)
+            : null,
+        }
+      : {
+          name: btn.dataset.itemName ?? itemId,
+          imageUrl: btn.dataset.itemImage || null,
+          genres: (btn.dataset.itemGenres ?? '').split('|').filter(Boolean),
+          followers: btn.dataset.itemFollowers
+            ? Number(btn.dataset.itemFollowers)
+            : null,
+        }
 
     void (async () => {
-      await toggleBookmark(userId, 'artist', artistId, {
-        name: btn.dataset.artistName ?? artistId,
-        imageUrl: btn.dataset.artistImage || null,
-        genres: (btn.dataset.artistGenres ?? '').split('|').filter(Boolean),
-        followers: btn.dataset.artistFollowers
-          ? Number(btn.dataset.artistFollowers)
-          : null,
-      })
+      await toggleBookmark(userId, rawKind as BookmarkKind, itemId, payload)
       renderSaved()
       renderResults()
     })()

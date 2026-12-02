@@ -1175,6 +1175,46 @@ code {
   gap: 0.5rem;
 }
 
+.artist-album-card {
+  position: relative;
+  cursor: pointer;
+}
+
+.album-card-actions {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.album-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.album-toggle:hover {
+  border-color: var(--accent-dim);
+  color: var(--text);
+}
+
+.album-toggle.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .artist-bookmark.is-active {
   border-color: var(--accent);
   color: var(--accent);

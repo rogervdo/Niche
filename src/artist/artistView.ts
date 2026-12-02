@@ -10,7 +10,8 @@ import { escapeHtml } from '../listening/shared'
 import { isBookmarked, toggleBookmark } from '../bookmarks/store'
 import { addToCart, isInCart } from '../cart/cart'
 import { resolvePreviewUrl } from '../spotify/preview'
-import { playPreview, unlockPreviewAudio } from '../playlist/previewPlayer'
+import { playPreview, stopPreview, unlockPreviewAudio } from '../playlist/previewPlayer'
+import { iconCheck } from '../ui/icons'
 
 export interface ArtistViewOpts {
   artistId: string
@@ -37,13 +38,19 @@ function trackRowHtml(track: SpotifyTrack): string {
     ? `<img class="feed-art" src="${escapeHtml(artUrl)}" alt="" width="44" height="44" loading="lazy" />`
     : `<span class="feed-art feed-art-empty" aria-hidden="true">♪</span>`
   const inCart = isInCart(track.id)
+  const meta = [
+    track.album?.name ?? '',
+    track.popularity != null ? `Popularity ${track.popularity}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return `
     <div class="feed-row">
       ${art}
       <div class="feed-meta">
         <a class="feed-title" href="${escapeHtml(track.external_urls?.spotify ?? '#')}" target="_blank" rel="noreferrer">${escapeHtml(track.name)}</a>
-        <span class="feed-artist">${escapeHtml(track.album?.name ?? '')}</span>
+        <span class="feed-artist">${escapeHtml(meta)}</span>
       </div>
       <div class="feed-actions">
         <button type="button" class="feed-btn feed-play" data-track-id="${escapeHtml(track.id)}" data-preview-url="${escapeHtml(track.preview_url ?? '')}">Play</button>
@@ -53,7 +60,11 @@ function trackRowHtml(track: SpotifyTrack): string {
   `
 }
 
-function albumCardHtml(album: SpotifyAlbumFull): string {
+function albumCardHtml(
+  album: SpotifyAlbumFull,
+  albumBookmarked: boolean,
+  listened: boolean
+): string {
   const cover = album.images?.[0]?.url
   const typeLabel =
     album.album_type === 'compilation'
@@ -62,22 +73,47 @@ function albumCardHtml(album: SpotifyAlbumFull): string {
         ? 'Single'
         : 'Album'
   const year = albumYear(album)
+  const albumId = escapeHtml(album.id)
 
   return `
-    <button type="button" class="card album-card" data-album-id="${escapeHtml(album.id)}">
+    <div class="card album-card artist-album-card" data-album-id="${albumId}" role="button" tabindex="0">
       <div class="card-art">
         ${
           cover
             ? `<img src="${escapeHtml(cover)}" alt="" width="300" height="300" loading="lazy" />`
             : `<span class="card-placeholder">♪</span>`
         }
+        <div class="album-card-actions">
+          <button
+            type="button"
+            class="album-toggle album-bookmark${albumBookmarked ? ' is-active' : ''}"
+            data-album-id="${albumId}"
+            data-album-name="${escapeHtml(album.name)}"
+            data-album-image="${escapeHtml(cover ?? '')}"
+            data-album-year="${escapeHtml(year)}"
+            data-album-tracks="${album.total_tracks}"
+            aria-pressed="${albumBookmarked}"
+            title="${albumBookmarked ? 'Remove album bookmark' : 'Bookmark album'}"
+          >${albumBookmarked ? '★' : '☆'}</button>
+          <button
+            type="button"
+            class="album-toggle album-listened${listened ? ' is-active' : ''}"
+            data-album-id="${albumId}"
+            data-album-name="${escapeHtml(album.name)}"
+            data-album-image="${escapeHtml(cover ?? '')}"
+            data-album-year="${escapeHtml(year)}"
+            data-album-tracks="${album.total_tracks}"
+            aria-pressed="${listened}"
+            title="${listened ? 'Mark as not listened' : 'Mark as listened'}"
+          >${iconCheck(14)}</button>
+        </div>
       </div>
       <div class="card-body">
         <span class="badge badge-album">${typeLabel}</span>
         <h3>${escapeHtml(album.name)}</h3>
-        <p class="card-meta">${escapeHtml(year)}${year ? ' · ' : ''}${album.total_tracks} track${album.total_tracks === 1 ? '' : 's'}</p>
+        <p class="card-meta">${year ? `${escapeHtml(year)} · ` : ''}${album.total_tracks} track${album.total_tracks === 1 ? '' : 's'}</p>
       </div>
-    </button>
+    </div>
   `
 }
 
@@ -86,6 +122,10 @@ export async function renderArtistView(
   opts: ArtistViewOpts
 ): Promise<void> {
   const { artistId, userId, market, onBack, onOpenAlbum } = opts
+  const goBack = (): void => {
+    stopPreview()
+    onBack()
+  }
 
   root.innerHTML = `
     <div class="shell discover-shell" id="artist-view">
@@ -93,7 +133,7 @@ export async function renderArtistView(
       <p class="empty">Loading artist…</p>
     </div>
   `
-  document.getElementById('artist-back')!.addEventListener('click', onBack)
+  document.getElementById('artist-back')!.addEventListener('click', goBack)
 
   let profile: ArtistProfile
   let topTracks: SpotifyTrack[] = []
@@ -115,7 +155,7 @@ export async function renderArtistView(
         <p class="empty">${escapeHtml(spotifyErrorMessage(e))}</p>
       </div>
     `
-    document.getElementById('artist-back')!.addEventListener('click', onBack)
+    document.getElementById('artist-back')!.addEventListener('click', goBack)
     return
   }
 
@@ -180,7 +220,13 @@ export async function renderArtistView(
         ${
           albums.length
             ? `<div class="grid" style="--playlist-grid-min: 160px">${albums
-                .map(albumCardHtml)
+                .map((album) =>
+                  albumCardHtml(
+                    album,
+                    isBookmarked(userId, 'album', album.id),
+                    isBookmarked(userId, 'listened_album', album.id)
+                  )
+                )
                 .join('')}</div>`
             : `<p class="panel-desc">No albums found.</p>`
         }
@@ -188,7 +234,7 @@ export async function renderArtistView(
     </div>
   `
 
-  document.getElementById('artist-back')!.addEventListener('click', onBack)
+  document.getElementById('artist-back')!.addEventListener('click', goBack)
 
   const view = document.getElementById('artist-view')!
 
@@ -211,9 +257,37 @@ export async function renderArtistView(
       return
     }
 
-    const albumBtn = target.closest<HTMLButtonElement>('[data-album-id]')
-    if (albumBtn?.dataset.albumId) {
-      onOpenAlbum(albumBtn.dataset.albumId)
+    const albumToggle = target.closest<HTMLButtonElement>('.album-toggle')
+    if (albumToggle) {
+      const albumId = albumToggle.dataset.albumId
+      if (!albumId) return
+      const kind = albumToggle.classList.contains('album-listened')
+        ? 'listened_album'
+        : 'album'
+      void (async () => {
+        const result = await toggleBookmark(userId, kind, albumId, {
+          name: albumToggle.dataset.albumName ?? albumId,
+          artistName: profile.name,
+          imageUrl: albumToggle.dataset.albumImage || null,
+          year: albumToggle.dataset.albumYear || null,
+          totalTracks: Number(albumToggle.dataset.albumTracks) || null,
+        })
+        albumToggle.classList.toggle('is-active', result.bookmarked)
+        albumToggle.setAttribute('aria-pressed', String(result.bookmarked))
+        if (kind === 'album') {
+          albumToggle.textContent = result.bookmarked ? '★' : '☆'
+          albumToggle.title = result.bookmarked
+            ? 'Remove album bookmark'
+            : 'Bookmark album'
+        }
+      })()
+      return
+    }
+
+    const albumCard = target.closest<HTMLElement>('.artist-album-card')
+    if (albumCard?.dataset.albumId) {
+      stopPreview()
+      onOpenAlbum(albumCard.dataset.albumId)
       return
     }
 
@@ -249,5 +323,16 @@ export async function renderArtistView(
       addToCart(track)
       cart.textContent = 'In cart'
     }
+  })
+
+  view.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    const card = (event.target as HTMLElement).closest<HTMLElement>(
+      '.artist-album-card'
+    )
+    if (!card?.dataset.albumId) return
+    event.preventDefault()
+    stopPreview()
+    onOpenAlbum(card.dataset.albumId)
   })
 }

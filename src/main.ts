@@ -544,6 +544,8 @@ function openBookmarks(): void {
       renderDashboard()
     },
     onOpenArtist: (artistId) => openArtist(artistId, () => openBookmarks()),
+    onOpenAlbum: (albumId) =>
+      void openAlbum(albumId, () => openBookmarks()),
   })
 }
 

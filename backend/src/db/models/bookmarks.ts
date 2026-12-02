@@ -1,6 +1,11 @@
 import { getPool } from '../client.js'
 
-export const BOOKMARK_KINDS = ['artist', 'album', 'track'] as const
+export const BOOKMARK_KINDS = [
+  'artist',
+  'album',
+  'track',
+  'listened_album',
+] as const
 export type BookmarkKind = (typeof BOOKMARK_KINDS)[number]
 
 export interface Bookmark {

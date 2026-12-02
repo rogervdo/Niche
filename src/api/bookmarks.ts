@@ -2,7 +2,7 @@ import { getAccessToken } from '../spotify/auth'
 import { isBackendReady } from './client'
 import { apiJson } from './http'
 
-export type BookmarkKind = 'artist' | 'album' | 'track'
+export type BookmarkKind = 'artist' | 'album' | 'track' | 'listened_album'
 
 export interface ApiBookmark {
   kind: BookmarkKind

@@ -41,7 +41,10 @@ function isBookmark(value: unknown): value is Bookmark {
   const b = value as Bookmark
   return (
     !!b &&
-    (b.kind === 'artist' || b.kind === 'album' || b.kind === 'track') &&
+    (b.kind === 'artist' ||
+      b.kind === 'album' ||
+      b.kind === 'track' ||
+      b.kind === 'listened_album') &&
     typeof b.itemId === 'string' &&
     typeof b.createdAt === 'string'
   )

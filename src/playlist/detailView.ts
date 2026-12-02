@@ -2469,6 +2469,8 @@ function bindArtistChips(root: HTMLElement): void {
       if (openBtn) {
         e.preventDefault()
         e.stopPropagation()
+        // Navigating away: don't leave a preview playing underneath.
+        stopPreview()
         const artistId = openBtn.dataset.artistId
         if (artistId) detailViewOpts.onOpenArtist?.(artistId)
         return
