@@ -39,6 +39,10 @@ async function ensureSchema(): Promise<void> {
       PRIMARY KEY (user_id, kind, key)
     )
   `)
+  await getPool().query(`
+    CREATE INDEX IF NOT EXISTS cache_user_updated_idx
+      ON cache (user_id, updated_at)
+  `)
 }
 
 export async function connectDb(): Promise<void> {

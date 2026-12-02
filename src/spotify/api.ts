@@ -655,7 +655,7 @@ export async function fetchLikedTrackIds(): Promise<string[]> {
   return trackIds
 }
 
-/** Liked Songs IDs with MongoDB + local cache when available. */
+/** Liked Songs IDs with backend + local cache when available. */
 export async function getLikedTrackIds(
   userId?: string,
   force = false

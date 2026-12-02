@@ -20,6 +20,12 @@ function createApiRouter(): Router {
     res.json({ ok: true, now: new Date().toISOString() })
   })
 
+  // Kept separate from /health so the uptime ping stays cheap; a failing
+  // database must be visible rather than hidden behind a 200.
+  api.get('/health/db', ensureDb, (_req, res) => {
+    res.json({ ok: true, db: 'connected', now: new Date().toISOString() })
+  })
+
   api.use('/preview', previewRouter)
   api.use('/auth', authRouter)
   api.use('/users', ensureDb, usersRouter)

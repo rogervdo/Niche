@@ -3,7 +3,7 @@
 ## Architecture
 
 - **Vanilla TypeScript SPA** — no React, Vue, or other framework. UI is imperative DOM manipulation rendered via `innerHTML` strings from `src/main.ts`.
-- **Optional Express 5 backend** (`backend/`) for Discover Daily cron + MongoDB cache. Frontend works standalone with Spotify PKCE auth.
+- **Optional Express 5 backend** (`backend/`) for Discover Daily cron + PostgreSQL cache (raw SQL via `pg`). Frontend works standalone with Spotify PKCE auth.
 - **Two `package.json`** files — root and `backend/`. Run `npm install` in both.
 
 ## Commands
@@ -12,7 +12,6 @@
 npm run dev:web          # frontend only (port 5173)
 npm run dev:api          # backend only (port 3001, from backend/)
 npm run dev              # both (concurrently), checks ports first
-npm run db:up            # start MongoDB via Docker (required for backend)
 npm run test             # all jest tests (both backend + web)
 npx jest -- --testPathPattern='src/spotify/images'  # single test file
 npm run build            # tsc (typecheck only, noEmit) then vite build
@@ -51,7 +50,7 @@ npm run build:api        # backend TypeScript compile (backend/)
 ## Spotify auth
 
 - PKCE flow in browser (`src/spotify/auth.ts`). Tokens stored in `sessionStorage`, not `localStorage`. Scope version key bumps force re-auth.
-- Backend uses client secret flow for server-side token exchange and stores refresh tokens in MongoDB.
+- Backend uses client secret flow for server-side token exchange and stores refresh tokens in PostgreSQL.
 
 ## Key directories
 
@@ -66,7 +65,7 @@ npm run build:api        # backend TypeScript compile (backend/)
 | `backend/src/routes/` | Express route handlers |
 | `backend/src/services/` | Spotify service, discover engine, user jobs |
 | `backend/src/jobs/` | Daily cron job |
-| `backend/src/db/models/` | Mongoose user schema |
+| `backend/src/db/models/` | PostgreSQL models (raw SQL) |
 | `dist/` | Built frontend output |
 
 ## Environment

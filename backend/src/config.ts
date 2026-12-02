@@ -19,6 +19,18 @@ function requireEnv(name: string, ...fallbackNames: string[]): string {
   return value
 }
 
+function requirePostgresUrl(): string {
+  const value = requireEnv('DATABASE_URL')
+  if (!/^postgres(ql)?:\/\//i.test(value)) {
+    const scheme = value.split('://')[0] ?? 'unknown'
+    throw new Error(
+      `DATABASE_URL must be a PostgreSQL connection string (got "${scheme}://"). ` +
+        'See backend/.env.example.'
+    )
+  }
+  return value
+}
+
 let spotifyConfig: {
   clientId: string
   clientSecret: string
@@ -42,7 +54,7 @@ export const config = {
   port: Number(process.env.PORT ?? 3001),
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
   geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite-preview',
-  databaseUrl: process.env.DATABASE_URL ?? 'postgresql://localhost:5432/niche',
+  databaseUrl: requirePostgresUrl(),
   get spotify() {
     return getSpotifyConfig()
   },

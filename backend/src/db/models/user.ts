@@ -1,6 +1,7 @@
 import { getPool } from '../client.js'
 import { decrypt, encrypt } from '../../lib/crypto.js'
 import { mergeOptions, type PlaylistOptions } from '../../discover/options.js'
+import { cacheDeleteAll } from './playlistCache.js'
 
 export interface IUser {
   userId: string
@@ -58,6 +59,7 @@ export async function findUserById(userId: string): Promise<UserDocument | null>
 
 export async function deleteUserById(userId: string): Promise<void> {
   await getPool().query('DELETE FROM users WHERE user_id = $1', [userId])
+  await cacheDeleteAll(userId)
 }
 
 export async function listUsers(): Promise<UserDocument[]> {

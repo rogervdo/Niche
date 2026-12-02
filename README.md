@@ -26,7 +26,7 @@ This project is inspired by [discoverify](https://github.com/ethanzohar/discover
 | | Discoverify | Niche (browser) | Niche (with backend) |
 |---|-------------|-----------------|----------------------|
 | Token exchange | Server + client secret | Browser + PKCE | PKCE for UI; server stores refresh token on subscribe |
-| Refresh token | MongoDB | `sessionStorage` | MongoDB when daily updates enabled |
+| Refresh token | MongoDB (Discoverify) | `sessionStorage` | PostgreSQL when daily updates enabled |
 | Daily playlist | Cron | Manual Generate | Cron + manual |
 
 ## Setup
@@ -68,7 +68,7 @@ cp backend/.env.example backend/.env
 SPOTIFY_CLIENT_ID=your_client_id_here
 SPOTIFY_CLIENT_SECRET=your_client_secret_here
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:5173/callback
-DATABASE_URL=mongodb://localhost:27017/niche
+DATABASE_URL=postgresql://user:password@host:5432/dbname
 PORT=3001
 CRON_SCHEDULE=0 6 * * *
 FRONTEND_ORIGIN=http://127.0.0.1:5173
@@ -96,13 +96,11 @@ npm run dev
 - Web: **http://127.0.0.1:5173**
 - API: **http://127.0.0.1:3001** (proxied as `/api` in dev)
 
-MongoDB must be running for the backend. Easiest option (Docker):
-
-```bash
-npm run db:up
-```
-
-Or install locally: `brew install mongodb-community` then `brew services start mongodb-community`.
+The backend needs a PostgreSQL database reachable at `DATABASE_URL`. Niche uses a
+Supabase session-pooler URL in both development and production, so local and
+deployed behaviour are identical. Keep the connection string exactly as Supabase
+provides it — appending `?sslmode=require` fails, because `pg` treats `require`
+as `verify-full` and the pooler presents a self-signed intermediate certificate.
 
 ## Features
 
@@ -115,7 +113,7 @@ Or install locally: `brew install mongodb-community` then `brew services start m
 - Filter by type (all / yours / collaborative / followed)
 - Sort playlists (library order, name, track count, owner, type, public/collaborative)
 - Adjustable grid tile size and refresh from Spotify
-- **MongoDB cache** (when the backend + MongoDB are running): playlist library, per-playlist tracks (including Liked Songs), liked-song membership, enriched track metadata (popularity, etc.), and audio features are stored server-side for 24 hours. The browser keeps a fast local mirror; Spotify is only called on cache miss or refresh.
+- **PostgreSQL cache** (when the backend is running): playlist library, per-playlist tracks (including Liked Songs), liked-song membership, enriched track metadata (popularity, etc.), and audio features are stored server-side for 24 hours. The browser keeps a fast local mirror; Spotify is only called on cache miss or refresh.
 
 ### Playlist detail
 
@@ -136,7 +134,7 @@ Builds or updates a private Spotify playlist named **Niche Daily** (30 tracks, o
 - **Artist popularity** band (Spotify 0–100)
 - **Max followers** cap — limit how big an artist can be (follower count proxy; API has no monthly listeners)
 - **Generate Niche Daily** on demand in the browser
-- **Enable daily updates** (optional backend + MongoDB) — cron regenerates the playlist each morning and persists your options server-side
+- **Enable daily updates** (optional backend + PostgreSQL) — cron regenerates the playlist each morning and persists your options server-side
 
 If Spotify’s `/recommendations` endpoint is unavailable for your app ([common for new apps since 2024](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api)), Niche falls back to related-artist and genre search logic automatically.
 
@@ -144,7 +142,7 @@ If Spotify’s `/recommendations` endpoint is unavailable for your app ([common 
 
 1. **Re-connect after updating** — new scopes require **Disconnect** → **Connect with Spotify** again.
 2. **Recommendations API** — Spotify [restricted](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api) `/recommendations` for many new apps (404). Niche **automatically falls back** to related artists + top tracks.
-3. **Daily cron** — requires backend + MongoDB. Click **Enable daily updates** on the Discover page, or run `npm run dev:api` and subscribe.
+3. **Daily cron** — requires backend + PostgreSQL. Click **Enable daily updates** on the Discover page, or run `npm run dev:api` and subscribe.
 4. **Not a public Spotify integration** — a deployed Niche instance is tied to one Developer app and its 5-user allowlist. Others who want the same experience should **clone the repo** and use their own Client ID (and allowlist), not a shared production URL unless you explicitly added them in the Dashboard.
 
 ## Project structure
@@ -172,7 +170,7 @@ backend/               # Express API (optional)
     routes/            # auth, users, discover, preview
     services/          # spotify, discover engine, user jobs
     jobs/              # daily cron
-    db/models/         # MongoDB user schema
+    db/models/         # PostgreSQL models (raw SQL)
 ```
 
 See **[HANDOFF.md](./HANDOFF.md)** for the full backend spec and migration notes.

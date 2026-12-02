@@ -7,7 +7,7 @@ Prerequisites
 - Spotify Developer app: https://developer.spotify.com/dashboard
   - Redirect URI: http://127.0.0.1:5173/callback
   - Add users under Settings → Users and access (dev mode: max 5 accounts)
-- MongoDB (only if running the backend / Discover Daily cron)
+- PostgreSQL (only if running the backend) — Supabase session-pooler URL
 
 First-time setup
 ----------------
@@ -15,7 +15,7 @@ First-time setup
 cp .env.example .env
 # Edit .env: VITE_SPOTIFY_CLIENT_ID, VITE_REDIRECT_URI
 
-# Backend env (optional, for API + daily updates)
+# Backend env (optional, for API)
 cp backend/.env.example backend/.env
 # Edit backend/.env: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, DATABASE_URL, etc.
 
@@ -23,24 +23,28 @@ cp backend/.env.example backend/.env
 npm install
 cd backend && npm install && cd ..
 
-MongoDB
--------
-# Docker (recommended)
-npm run db:up          # start Mongo on localhost:27017
-npm run db:down        # stop containers
+Database
+--------
+The backend talks to PostgreSQL. Local development uses the same Supabase
+project as production, so both behave identically.
 
-# Or Homebrew
-brew install mongodb-community
-brew services start mongodb-community
+Set DATABASE_URL in backend/.env to the Supabase session-pooler string:
+  postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+
+Do NOT append ?sslmode=require — pg treats `require` as `verify-full` and the
+pooler presents a self-signed intermediate certificate, so the connection fails.
+Tables (users, cache) are created automatically on first connect.
+
+Check the connection:
+  curl http://127.0.0.1:3001/api/health/db
 
 Run — pick one
 --------------
-# Frontend only (playlist dashboard, no daily cron)
+# Frontend only (playlist dashboard, no backend)
 npm run dev:web
 # → http://127.0.0.1:5173
 
 # Frontend + backend together (recommended)
-npm run db:up          # if using backend
 npm run dev
 # → Web: http://127.0.0.1:5173
 # → API: http://127.0.0.1:3001  (Vite proxies /api in dev)
@@ -51,9 +55,9 @@ npm run dev:api
 
 Useful URLs
 -----------
-Web app:     http://127.0.0.1:5173
-API health:  http://127.0.0.1:3001/api/health
-MongoDB:     mongodb://localhost:27017/niche
+Web app:      http://127.0.0.1:5173
+API health:   http://127.0.0.1:3001/api/health
+Database:     http://127.0.0.1:3001/api/health/db
 
 Build / preview
 ---------------
@@ -65,5 +69,5 @@ Notes
 -----
 - `npm run dev` checks ports 5173 and 3001 first; if something is still running, stop it (message shows PID).
 - After changing Spotify scopes: Disconnect → Connect with Spotify in the app.
-- Discover Daily auto-update needs backend + MongoDB + "Enable daily updates".
+- Discover Daily auto-update needs the backend + database + "Enable daily updates".
 - VITE_API_BASE_URL: leave empty in dev (proxy handles /api).
