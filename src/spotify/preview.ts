@@ -4,19 +4,37 @@ import {
 } from './trackMetaCache'
 import { extractPreviewFromEmbedHtml } from '../../backend/src/services/embedPreview'
 import { BoundedMap } from '../util/boundedMap'
+import { API_BASE } from '../api/base'
 
 const RESOLVED_CACHE_MAX = 200
+/** The backend proxies Spotify; don't let a cold start stall the hover. */
+const BACKEND_TIMEOUT_MS = 4000
 
 const resolvedCache = new BoundedMap<string, string | null>(RESOLVED_CACHE_MAX)
 const inFlight = new Map<string, Promise<string | null>>()
 
-/** Backend is authoritative; returns null only for a definitive 404. */
+/**
+ * Backend is authoritative; returns null only for a definitive 404.
+ * Anything that leaves the answer in doubt throws, so the caller falls back to
+ * the embed scrape instead of caching a miss.
+ */
 async function fetchPreviewFromBackend(trackId: string): Promise<string | null> {
-  const res = await fetch(`/api/preview/${encodeURIComponent(trackId)}`)
+  const res = await fetch(
+    `${API_BASE}/api/preview/${encodeURIComponent(trackId)}`,
+    { signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) }
+  )
   if (res.status === 404) return null
   if (!res.ok) throw new Error('Preview backend unavailable')
-  const data = (await res.json()) as { preview_url?: string }
-  return data.preview_url ?? null
+
+  // A misrouted /api path answers with the SPA document and HTTP 200.
+  const contentType = res.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) {
+    throw new Error('Preview backend returned a non-JSON response')
+  }
+
+  const data = (await res.json()) as { preview_url?: string | null }
+  if (!data.preview_url) throw new Error('Preview backend returned no preview')
+  return data.preview_url
 }
 
 async function fetchPreviewFromEmbed(trackId: string): Promise<string | null> {
@@ -75,4 +93,13 @@ export async function resolvePreviewUrl(
     return apiPreviewUrl
   }
   return resolvePreviewUrlParallel(trackId)
+}
+
+/**
+ * Drop the in-memory tier. Called from `clearPlaylistCache()`; the persisted
+ * localStorage tier is cleared by `clearTrackMetaCache()`.
+ */
+export function clearPreviewMemoryCache(): void {
+  resolvedCache.clear()
+  inFlight.clear()
 }

@@ -3,9 +3,9 @@ import { spotifyErrorMessage, spotifyFetch } from '../spotify/api'
 import { filterOwnPlaylists } from './ownPlaylists'
 import {
   getCachedPlaylistTrackIds,
-  PLAYLIST_CACHE_TTL_MS,
   setCachedPlaylistTrackIds,
 } from '../spotify/playlistCache'
+import { PLAYLIST_CACHE_TTL_MS } from '../spotify/cacheTtl'
 import type { SpotifyPlaylist } from '../spotify/types'
 
 const PLAYLIST_TRACKS_FIELDS = 'items(track(id)),next'

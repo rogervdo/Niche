@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+import { API_BASE } from '../api/base'
 
 export type ChatHistoryItem = { role: 'user' | 'model'; text: string }
 

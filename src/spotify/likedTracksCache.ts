@@ -1,4 +1,4 @@
-import { PLAYLIST_CACHE_TTL_MS } from './playlistCache'
+import { PLAYLIST_CACHE_TTL_MS } from './cacheTtl'
 
 const LIKED_TRACKS_KEY = 'niche_liked_tracks_v1'
 

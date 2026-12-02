@@ -536,7 +536,7 @@ export async function getAudioFeatures(
 }
 
 function trackNeedsEnrichment(track: SpotifyTrack): boolean {
-  return track.popularity == null
+  return track.popularity == null || track.preview_url == null
 }
 
 function mergeTrack(base: SpotifyTrack, full: SpotifyTrack): SpotifyTrack {

@@ -40,4 +40,8 @@ export class BoundedMap<K, V> {
   delete(key: K): boolean {
     return this.map.delete(key)
   }
+
+  clear(): void {
+    this.map.clear()
+  }
 }

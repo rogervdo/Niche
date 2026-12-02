@@ -1,12 +1,13 @@
 import type { PlaylistTrackEntry, SpotifyPlaylist, SpotifyTrack } from './types'
 
+import { PLAYLIST_CACHE_TTL_MS } from './cacheTtl'
 import { clearLikedTracksCache } from './likedTracksCache'
 import { clearTrackMetaCache } from './trackMetaCache'
+import { clearPreviewMemoryCache } from './preview'
 
 const PLAYLISTS_KEY = 'niche_playlists_cache_v1'
 const TRACKS_KEY = 'niche_tracks_cache_v1'
 const TRACK_IDS_KEY = 'niche_playlist_track_ids_v1'
-export const PLAYLIST_CACHE_TTL_MS = 24 * 60 * 60 * 1000
 
 interface PlaylistsCacheEntry {
   userId: string
@@ -232,6 +233,7 @@ export function clearPlaylistCache(): void {
   memoryTrackIds = null
   clearTrackMetaCache()
   clearLikedTracksCache()
+  clearPreviewMemoryCache()
   try {
     sessionStorage.removeItem(PLAYLISTS_KEY)
     sessionStorage.removeItem(TRACKS_KEY)

@@ -1,6 +1,5 @@
 import type { PlaylistOptions } from '../discover/options'
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+import { API_BASE } from './base'
 
 export interface PublicUser {
   userId: string

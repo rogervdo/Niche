@@ -1,5 +1,5 @@
 import type { AudioFeatures, SpotifyTrack } from './types'
-import { PLAYLIST_CACHE_TTL_MS } from './playlistCache'
+import { PLAYLIST_CACHE_TTL_MS } from './cacheTtl'
 
 const TRACK_DETAILS_KEY = 'niche_track_details_v1'
 const AUDIO_FEATURES_KEY = 'niche_audio_features_v1'

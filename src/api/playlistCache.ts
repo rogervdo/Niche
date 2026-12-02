@@ -1,8 +1,7 @@
 import type { PlaylistTrackEntry, SpotifyPlaylist } from '../spotify/types'
 import { isBackendAvailable } from './client'
+import { API_BASE } from './base'
 import { getAccessToken } from '../spotify/auth'
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
 let backendCacheEnabled: boolean | null = null
 

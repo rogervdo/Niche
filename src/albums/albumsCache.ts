@@ -1,4 +1,4 @@
-import { PLAYLIST_CACHE_TTL_MS } from '../spotify/playlistCache'
+import { PLAYLIST_CACHE_TTL_MS } from '../spotify/cacheTtl'
 import type { SavedAlbumItem } from '../spotify/types'
 
 const SAVED_ALBUMS_KEY = 'niche_saved_albums_v1'
