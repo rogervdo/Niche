@@ -40,6 +40,7 @@ import { mountCartUI, unmountCartUI } from './cart/ui'
 import { mountChatUI, unmountChatUI } from './chat/widget'
 import { renderDiscoverView } from './discover/view'
 import { renderBookmarksView } from './bookmarks/view'
+import { renderArtistView } from './artist/artistView'
 import { renderRecentView } from './listening/recentView'
 import { disposeTopView, renderTopView } from './listening/topView'
 import { disposeAlbumsView, renderAlbumsView } from './albums/albumsView'
@@ -90,6 +91,7 @@ type AppView =
   | 'analysis'
   | 'albums'
   | 'bookmarks'
+  | 'artist'
 
 type PlaylistSortMode =
   | 'library'
@@ -541,7 +543,28 @@ function openBookmarks(): void {
       activeDetailPlaylistId = null
       renderDashboard()
     },
+    onOpenArtist: (artistId) => openArtist(artistId, () => openBookmarks()),
   })
+}
+
+function openArtist(artistId: string, onBack: () => void): void {
+  currentView = 'artist'
+  activeDetailPlaylistId = null
+
+  const render = (): void => {
+    currentView = 'artist'
+    void renderArtistView(app, {
+      artistId,
+      userId,
+      market: userMarket,
+      onBack,
+      onOpenAlbum: (albumId) => {
+        void openAlbum(albumId, render)
+      },
+    })
+  }
+
+  render()
 }
 
 function openTop(): void {
@@ -600,7 +623,7 @@ async function refreshAlbumDetail(
   return { entries }
 }
 
-async function openAlbum(albumId: string): Promise<void> {
+async function openAlbum(albumId: string, onBack?: () => void): Promise<void> {
   disposeAlbumsView()
   currentView = 'albums'
   activeDetailPlaylistId = null
@@ -616,7 +639,7 @@ async function openAlbum(albumId: string): Promise<void> {
       entries,
       'album',
       userMarket,
-      () => openAlbums(),
+      onBack ?? (() => openAlbums()),
       undefined,
       {
         ...playlistDetailOpts(),
@@ -710,6 +733,14 @@ function playlistDetailOpts(): PlaylistDetailOpts {
       buildOwnPlaylistTrackIndex(playlists, userId, userMarket, archivedPlaylistIds()),
     isPlaylistArchived: (playlistId) => isArchived(libraryPrefs, playlistId),
     onAnalyzeLikedSongs: () => openLikedAnalysis(),
+    onOpenArtist: (artistId) => {
+      // `openArtist` clears this, so capture the return target first.
+      const returnPlaylistId = activeDetailPlaylistId
+      openArtist(artistId, () => {
+        if (returnPlaylistId) void openPlaylist(returnPlaylistId)
+        else openAlbums()
+      })
+    },
   }
 }
 

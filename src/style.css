@@ -1052,6 +1052,147 @@ code {
   flex: 1 1 auto;
 }
 
+.feed-title-btn {
+  appearance: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feed-title-btn:hover {
+  color: var(--accent);
+}
+
+/* Artist chips in the track preview panel */
+.preview-artist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.artist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.1rem 0.25rem 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.artist-chip-name {
+  appearance: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.artist-chip-name:hover {
+  color: var(--accent);
+}
+
+.artist-chip-bookmark {
+  appearance: none;
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.artist-chip-bookmark:hover,
+.artist-chip-bookmark.is-active {
+  color: var(--accent);
+}
+
+/* Artist page */
+.artist-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.artist-hero-art {
+  flex: 0 0 auto;
+  width: 160px;
+  height: 160px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.artist-hero-art-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 2rem;
+}
+
+.artist-hero-body {
+  min-width: 0;
+}
+
+.artist-hero-body h1 {
+  margin: 0.15rem 0 0.35rem;
+}
+
+.artist-stats {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.artist-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0 0 0.75rem;
+}
+
+.artist-genre {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.artist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.artist-bookmark.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .artist-hero {
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .artist-genres,
+  .artist-actions {
+    justify-content: center;
+  }
+}
+
 .feed-history {
   margin-top: 1rem;
 }

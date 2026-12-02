@@ -38,6 +38,7 @@ import type {
   SavedAlbumsPage,
   SavedTracksPage,
   SpotifyPlaylist,
+  SpotifyAlbumFull,
   SpotifyTrack,
   SpotifyUser,
   TracksByIdsResponse,
@@ -385,15 +386,25 @@ export async function getArtistTopTracks(
   return (res.tracks ?? []).filter((t) => t?.id)
 }
 
-/** Paginate an artist's album releases (studio, compilations, etc.). */
-export async function getArtistAlbumsDeep(
+export interface ArtistProfile extends ArtistSearchResult {
+  external_urls: { spotify: string }
+}
+
+export async function getArtistProfile(
+  artistId: string
+): Promise<ArtistProfile> {
+  return spotifyFetch<ArtistProfile>(`/artists/${encodeURIComponent(artistId)}`)
+}
+
+/** Full album objects for an artist (studio + compilations, paginated). */
+export async function getArtistAlbums(
   artistId: string,
   market?: string
-): Promise<{ id: string; name: string; artists: { name: string }[] }[]> {
-  const all: { id: string; name: string; artists: { name: string }[] }[] = []
+): Promise<SpotifyAlbumFull[]> {
+  const all: SpotifyAlbumFull[] = []
   const marketParam = market ? `&market=${encodeURIComponent(market)}` : ''
   let url: string | null =
-    `/artists/${artistId}/albums?include_groups=album,compilation&limit=50${marketParam}`
+    `/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,compilation&limit=50${marketParam}`
 
   while (url) {
     const currentUrl = url

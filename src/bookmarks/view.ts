@@ -12,6 +12,7 @@ export interface BookmarksViewOpts {
   userId: string
   market: string
   onBack: () => void
+  onOpenArtist: (artistId: string) => void
 }
 
 interface ArtistItem {
@@ -61,7 +62,7 @@ function artistRowHtml(artist: ArtistItem, bookmarked: boolean): string {
     <div class="feed-row">
       ${art}
       <div class="feed-meta">
-        <span class="feed-title">${escapeHtml(artist.name)}</span>
+        <button type="button" class="feed-title feed-title-btn artist-open" data-artist-id="${escapeHtml(artist.id)}">${escapeHtml(artist.name)}</button>
         ${meta ? `<span class="feed-artist">${escapeHtml(meta)}</span>` : ''}
       </div>
       <div class="feed-actions">
@@ -193,9 +194,16 @@ export async function renderBookmarksView(
 
   // Attached to the rendered container, not `root`, so repeated visits don't stack listeners.
   view.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>(
-      '.bookmark-toggle'
-    )
+    const target = event.target as HTMLElement
+
+    const openBtn = target.closest<HTMLButtonElement>('.artist-open')
+    if (openBtn) {
+      const artistId = openBtn.dataset.artistId
+      if (artistId) opts.onOpenArtist(artistId)
+      return
+    }
+
+    const btn = target.closest<HTMLButtonElement>('.bookmark-toggle')
     if (!btn) return
 
     const artistId = btn.dataset.artistId

@@ -84,7 +84,7 @@ export interface ArtistTopTracksResponse {
 }
 
 type ArtistAlbumsPage = {
-  items: ({ id: string; name: string; artists: SpotifyArtist[] } | null)[] | null
+  items: (SpotifyAlbumFull | null)[] | null
   next: string | null
 }
 

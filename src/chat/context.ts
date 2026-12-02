@@ -20,6 +20,7 @@ export type ChatContextInput = {
     | 'analysis'
     | 'albums'
     | 'bookmarks'
+    | 'artist'
   playlists: SpotifyPlaylist[]
   activeDetailPlaylistId: string | null
   likedSongsTotal: number | null

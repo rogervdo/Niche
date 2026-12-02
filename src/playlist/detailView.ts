@@ -14,6 +14,7 @@ import {
   type PlaylistKind,
 } from '../spotify/api'
 import { invalidateRemotePlaylistTracks } from '../api/playlistCache'
+import { isBookmarked, toggleBookmark } from '../bookmarks/store'
 import { removeTracksFromLiked, saveTracksToLiked } from '../cart/playlistActions'
 import {
   onTagIndexPatched,
@@ -88,6 +89,8 @@ export type PlaylistDetailOpts = {
   isPlaylistArchived?: (playlistId: string) => boolean
   /** Liked Songs: open the full-page playlist-membership analysis. */
   onAnalyzeLikedSongs?: () => void
+  /** Open the in-app artist page. */
+  onOpenArtist?: (artistId: string) => void
 }
 
 type DetailViewMode = 'list' | 'grid'
@@ -1211,6 +1214,37 @@ function trackRowBadgesHtml(track: SpotifyTrack, row: DisplayRow): string {
   return `<div class="track-row-badges">${parts.join('')}</div>`
 }
 
+function previewArtistsHtml(track: SpotifyTrack): string {
+  const artists = track.artists.filter((a) => a.id)
+  if (!artists.length) {
+    return `<p class="preview-artists">${escapeHtml(
+      track.artists.map((a) => a.name).join(', ')
+    )}</p>`
+  }
+
+  const userId = detailViewOpts.userId
+  return `
+    <div class="preview-artists preview-artist-chips">
+      ${artists
+        .map((artist) => {
+          const id = artist.id!
+          const bookmarked = userId
+            ? isBookmarked(userId, 'artist', id)
+            : false
+          return `<span class="artist-chip">
+            <button type="button" class="artist-chip-name" data-artist-id="${escapeHtml(id)}" title="Open artist page">${escapeHtml(artist.name)}</button>
+            ${
+              userId
+                ? `<button type="button" class="artist-chip-bookmark${bookmarked ? ' is-active' : ''}" data-artist-id="${escapeHtml(id)}" data-artist-name="${escapeHtml(artist.name)}" aria-pressed="${bookmarked}" title="${bookmarked ? 'Remove bookmark' : 'Bookmark artist'}">${bookmarked ? '★' : '☆'}</button>`
+                : ''
+            }
+          </span>`
+        })
+        .join('')}
+    </div>
+  `
+}
+
 function addToCartButtonHtml(track: SpotifyTrack): string {
   const inCart = isInCart(track.id)
   return `
@@ -1367,7 +1401,6 @@ function previewPanel(
     `
   }
 
-  const artists = track.artists.map((a) => a.name).join(', ')
   const year = releaseYear(track.album.release_date)
   const art = renderImg({
     images: track.album.images,
@@ -1417,7 +1450,7 @@ function previewPanel(
       </div>
       <div class="preview-meta">
         <h2 class="preview-track-name">${escapeHtml(track.name)}</h2>
-        <p class="preview-artists">${escapeHtml(artists)}</p>
+        ${previewArtistsHtml(track)}
         <p class="preview-album">${escapeHtml(track.album.name)}${year ? ` · ${escapeHtml(year)}` : ''} · ${formatDuration(track.duration_ms)}</p>
         ${ownPlaylistTagsHtml(track.id)}
         ${statusRowHtml}
@@ -2419,6 +2452,50 @@ function showDetailNotice(root: HTMLElement, message: string, isError = false): 
   }, 6000)
 }
 
+let artistChipsBound = false
+
+function bindArtistChips(root: HTMLElement): void {
+  if (artistChipsBound) return
+  artistChipsBound = true
+
+  // Capture phase: the row/cell handlers below would otherwise also select the
+  // track and restart its preview.
+  root.addEventListener(
+    'click',
+    (e) => {
+      const target = e.target as HTMLElement
+
+      const openBtn = target.closest<HTMLButtonElement>('.artist-chip-name')
+      if (openBtn) {
+        e.preventDefault()
+        e.stopPropagation()
+        const artistId = openBtn.dataset.artistId
+        if (artistId) detailViewOpts.onOpenArtist?.(artistId)
+        return
+      }
+
+      const bookmarkBtn =
+        target.closest<HTMLButtonElement>('.artist-chip-bookmark')
+      if (!bookmarkBtn) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      const artistId = bookmarkBtn.dataset.artistId
+      const userId = detailViewOpts.userId
+      if (!artistId || !userId) return
+
+      void toggleBookmark(userId, 'artist', artistId, {
+        name: bookmarkBtn.dataset.artistName ?? '',
+      }).then((result) => {
+        bookmarkBtn.classList.toggle('is-active', result.bookmarked)
+        bookmarkBtn.textContent = result.bookmarked ? '★' : '☆'
+        bookmarkBtn.setAttribute('aria-pressed', String(result.bookmarked))
+      })
+    },
+    true
+  )
+}
+
 function bindAnalyzePlaylist(root: HTMLElement): void {
   if (analyzeClickBound) return
   analyzeClickBound = true
@@ -3018,6 +3095,7 @@ export function renderPlaylistDetail(
     }
   }
   bindPreviewSettings(root)
+  bindArtistChips(root)
   syncSelectionBar(root)
 
   const trackIds = entries.map((e) => e.track.id)
