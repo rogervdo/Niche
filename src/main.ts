@@ -41,6 +41,8 @@ import { mountChatUI, unmountChatUI } from './chat/widget'
 import { renderDiscoverView } from './discover/view'
 import { renderBookmarksView } from './bookmarks/view'
 import { renderArtistView } from './artist/artistView'
+import { renderHomeView } from './home/homeView'
+import { navTabsHtml, bindNavTabs, type NavTabId } from './ui/navTabs'
 import { renderRecentView } from './listening/recentView'
 import { disposeTopView, renderTopView } from './listening/topView'
 import { disposeAlbumsView, renderAlbumsView } from './albums/albumsView'
@@ -83,6 +85,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!
 
 type Filter = 'all' | PlaylistKind | 'archived'
 type AppView =
+  | 'home'
   | 'dashboard'
   | 'discover'
   | 'detail'
@@ -157,7 +160,7 @@ let activeDetailPlaylistId: string | null = null
 let playlistsRefreshing = false
 let likedSongsTotal: number | null = null
 
-const PLAYLIST_GRID_MIN = 160
+const PLAYLIST_GRID_MIN = 96
 const PLAYLIST_GRID_MAX = 400
 const PLAYLIST_GRID_STEP = 24
 const PLAYLIST_GRID_STORAGE_KEY = 'niche_playlist_grid_min'
@@ -530,6 +533,46 @@ function openDiscover(): void {
       renderDashboard()
     }
   )
+}
+
+function handleNavTab(tab: NavTabId): void {
+  switch (tab) {
+    case 'home':
+      openHome()
+      break
+    case 'playlists':
+      currentView = 'dashboard'
+      activeDetailPlaylistId = null
+      renderDashboard()
+      break
+    case 'albums':
+      openAlbums()
+      break
+    case 'top':
+      openTop()
+      break
+    case 'recent':
+      openRecent()
+      break
+    case 'discover':
+      openDiscover()
+      break
+    case 'bookmarks':
+      openBookmarks()
+      break
+  }
+}
+
+function openHome(): void {
+  currentView = 'home'
+  activeDetailPlaylistId = null
+  void renderHomeView(app, {
+    userId,
+    market: userMarket,
+    onNavigate: handleNavTab,
+    onOpenArtist: (artistId) => openArtist(artistId, () => openHome()),
+    onOpenAlbum: (albumId) => void openAlbum(albumId, () => openHome()),
+  })
 }
 
 function openBookmarks(): void {
@@ -1081,14 +1124,7 @@ function renderDashboard(): void {
         </div>
       </header>
 
-      <div class="nav-tabs">
-        <button type="button" class="nav-tab active" disabled>Playlists</button>
-        <button type="button" class="nav-tab" id="albums-tab">Albums</button>
-        <button type="button" class="nav-tab" id="top-tab">Top</button>
-        <button type="button" class="nav-tab" id="recent-tab">Recently played</button>
-        <button type="button" class="nav-tab" id="discover-tab">Discover Daily</button>
-        <button type="button" class="nav-tab" id="bookmarks-tab">Bookmarks</button>
-      </div>
+      ${navTabsHtml('playlists')}
 
       ${statsHtml(activePlaylists())}
 
@@ -1149,25 +1185,7 @@ function renderDashboard(): void {
     </div>
   `
 
-  document.getElementById('top-tab')!.addEventListener('click', () => {
-    openTop()
-  })
-
-  document.getElementById('albums-tab')!.addEventListener('click', () => {
-    openAlbums()
-  })
-
-  document.getElementById('recent-tab')!.addEventListener('click', () => {
-    openRecent()
-  })
-
-  document.getElementById('discover-tab')!.addEventListener('click', () => {
-    openDiscover()
-  })
-
-  document.getElementById('bookmarks-tab')!.addEventListener('click', () => {
-    openBookmarks()
-  })
+  bindNavTabs(app, handleNavTab)
 
   document.getElementById('logout-btn')!.addEventListener('click', () => {
     void clearRemotePlaylistCache(userId)

@@ -12,6 +12,7 @@ export type ChatContextInput = {
   displayName: string
   market: string
   view:
+    | 'home'
     | 'dashboard'
     | 'discover'
     | 'detail'

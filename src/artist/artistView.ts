@@ -11,6 +11,7 @@ import { isBookmarked, toggleBookmark } from '../bookmarks/store'
 import { addToCart, isInCart } from '../cart/cart'
 import { resolvePreviewUrl } from '../spotify/preview'
 import { playPreview, stopPreview, unlockPreviewAudio } from '../playlist/previewPlayer'
+import { bindHoverPreview } from '../util/hoverPreview'
 import { iconCheck } from '../ui/icons'
 
 export interface ArtistViewOpts {
@@ -46,7 +47,7 @@ function trackRowHtml(track: SpotifyTrack): string {
     .join(' · ')
 
   return `
-    <div class="feed-row">
+    <div class="feed-row artist-track-row" data-track-id="${escapeHtml(track.id)}" data-preview-url="${escapeHtml(track.preview_url ?? '')}">
       ${art}
       <div class="feed-meta">
         <a class="feed-title" href="${escapeHtml(track.external_urls?.spotify ?? '#')}" target="_blank" rel="noreferrer">${escapeHtml(track.name)}</a>
@@ -238,6 +239,8 @@ export async function renderArtistView(
 
   const view = document.getElementById('artist-view')!
 
+  const setManualPreview = bindHoverPreview(view, '.artist-track-row')
+
   view.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
 
@@ -295,6 +298,7 @@ export async function renderArtistView(
     if (play) {
       void (async () => {
         const trackId = play.dataset.trackId ?? ''
+        setManualPreview(trackId)
         unlockPreviewAudio()
         play.textContent = '…'
         play.disabled = true

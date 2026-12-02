@@ -1215,6 +1215,142 @@ code {
   color: var(--accent);
 }
 
+/* Home */
+.home-header {
+  margin: 0.5rem 0 1rem;
+}
+
+.home-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.home-controls .genre-input {
+  flex: 0 1 220px;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.home-widget {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.home-widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.home-widget-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.home-widget-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.home-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-icon-btn:hover:not(:disabled) {
+  border-color: var(--accent-dim);
+  color: var(--text);
+}
+
+.home-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.home-widget-body {
+  min-width: 0;
+}
+
+.home-subhead {
+  margin: 0.6rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.home-album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+}
+
+.home-album {
+  appearance: none;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-album-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.home-album-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-album-name {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-album:hover .home-album-name {
+  color: var(--accent);
+}
+
 .artist-bookmark.is-active {
   border-color: var(--accent);
   color: var(--accent);

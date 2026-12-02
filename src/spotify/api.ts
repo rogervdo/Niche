@@ -421,6 +421,20 @@ export async function getArtistAlbums(
   return all
 }
 
+/** First page of saved albums — cheap enough for a home widget. */
+export async function getSavedAlbumsPreview(
+  limit = 6,
+  market?: string
+): Promise<SpotifyAlbumFull[]> {
+  const marketParam = market ? `&market=${encodeURIComponent(market)}` : ''
+  const res = await spotifyFetch<SavedAlbumsPage>(
+    `/me/albums?limit=${limit}${marketParam}`
+  )
+  return (res.items ?? [])
+    .map((item) => item?.album)
+    .filter((album): album is SpotifyAlbumFull => Boolean(album?.id))
+}
+
 export async function getCurrentUser(): Promise<SpotifyUser> {
   return spotifyFetch<SpotifyUser>('/me')
 }
