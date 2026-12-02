@@ -43,6 +43,35 @@ async function ensureSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS cache_user_updated_idx
       ON cache (user_id, updated_at)
   `)
+  await getPool().query(`
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      user_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, kind, item_id)
+    )
+  `)
+  await getPool().query(`
+    CREATE TABLE IF NOT EXISTS discover_tracks (
+      user_id TEXT NOT NULL,
+      track_id TEXT NOT NULL,
+      artist_id TEXT NOT NULL,
+      track_name TEXT NOT NULL,
+      artist_name TEXT NOT NULL,
+      album_image_url TEXT,
+      preview_url TEXT,
+      external_url TEXT,
+      batch_id TEXT NOT NULL,
+      served_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, track_id)
+    )
+  `)
+  await getPool().query(`
+    CREATE INDEX IF NOT EXISTS discover_tracks_user_served_idx
+      ON discover_tracks (user_id, served_at DESC)
+  `)
 }
 
 export async function connectDb(): Promise<void> {

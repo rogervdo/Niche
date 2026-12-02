@@ -9,6 +9,7 @@ import { adminRouter, discoverRouter } from './routes/discover.js'
 import { previewRouter } from './routes/preview.js'
 import { cacheRouter } from './routes/cache.js'
 import { usersRouter } from './routes/users.js'
+import { bookmarksRouter } from './routes/bookmarks.js'
 import { chatRouter } from './routes/chat.js'
 
 const isVercel = Boolean(process.env.VERCEL)
@@ -31,6 +32,7 @@ function createApiRouter(): Router {
   api.use('/users', ensureDb, usersRouter)
   api.use('/cache', ensureDb, cacheRouter)
   api.use('/discover', ensureDb, discoverRouter)
+  api.use('/bookmarks', ensureDb, bookmarksRouter)
   api.use('/admin', ensureDb, adminRouter)
   if (config.chatEnabled) {
     api.use('/chat', chatRouter)

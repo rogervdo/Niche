@@ -1,30 +1,12 @@
 import type { PlaylistOptions } from '../discover/options'
 import { API_BASE } from './base'
+import { apiJson } from './http'
 
 export interface PublicUser {
   userId: string
   playlistId: string | null
   lastUpdated: string | null
   playlistOptions: PlaylistOptions
-}
-
-async function apiFetch<T>(
-  path: string,
-  init?: RequestInit
-): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-  })
-
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string }
-  if (!res.ok) {
-    throw new Error(data.error ?? `API error (${res.status})`)
-  }
-  return data
 }
 
 export async function isBackendAvailable(): Promise<boolean> {
@@ -36,11 +18,25 @@ export async function isBackendAvailable(): Promise<boolean> {
   }
 }
 
+let backendReady: boolean | null = null
+
+/** Memoized probe so a page session costs at most one `/api/health` request. */
+export async function isBackendReady(): Promise<boolean> {
+  if (backendReady === null) {
+    backendReady = await isBackendAvailable()
+  }
+  return backendReady
+}
+
+export function resetBackendProbe(): void {
+  backendReady = null
+}
+
 export async function getUser(
   userId: string
 ): Promise<{ user: PublicUser; now: string } | null> {
   try {
-    return await apiFetch(`/api/users/${encodeURIComponent(userId)}`)
+    return await apiJson(`/api/users/${encodeURIComponent(userId)}`)
   } catch {
     return null
   }
@@ -51,7 +47,7 @@ export async function subscribe(
   refreshToken: string,
   options?: PlaylistOptions
 ): Promise<PublicUser> {
-  const data = await apiFetch<{ user: PublicUser }>('/api/users/subscribe', {
+  const data = await apiJson<{ user: PublicUser }>('/api/users/subscribe', {
     method: 'POST',
     body: JSON.stringify({ userId, refreshToken, options }),
   })
@@ -62,7 +58,7 @@ export async function unsubscribe(
   userId: string,
   accessToken: string
 ): Promise<void> {
-  await apiFetch('/api/users/unsubscribe', {
+  await apiJson('/api/users/unsubscribe', {
     method: 'POST',
     body: JSON.stringify({ userId, accessToken }),
   })
@@ -73,7 +69,7 @@ export async function saveUserOptions(
   accessToken: string,
   options: PlaylistOptions
 ): Promise<PublicUser> {
-  const data = await apiFetch<{ user: PublicUser }>('/api/users/options', {
+  const data = await apiJson<{ user: PublicUser }>('/api/users/options', {
     method: 'POST',
     body: JSON.stringify({ userId, accessToken, options }),
   })
@@ -84,7 +80,7 @@ export async function restoreUserOptions(
   userId: string,
   accessToken: string
 ): Promise<PublicUser> {
-  const data = await apiFetch<{ user: PublicUser }>(
+  const data = await apiJson<{ user: PublicUser }>(
     '/api/users/restore-options',
     {
       method: 'POST',
@@ -105,7 +101,7 @@ export async function generatePlaylist(
   artistCount?: number
   targetGenres?: string[]
 }> {
-  const data = await apiFetch<{
+  const data = await apiJson<{
     result: {
       playlistId: string
       trackCount: number

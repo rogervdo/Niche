@@ -1,10 +1,56 @@
 import { Router } from 'express'
 import { config } from '../config.js'
+import {
+  clampHistoryLimit,
+  listDiscoverHistory,
+  recordDiscoverBatch,
+  type DiscoverTrackInput,
+} from '../db/models/discoverHistory.js'
 import { findUserById } from '../db/models/user.js'
+import { SpotifyApiError, validateUser } from '../services/spotify.js'
 import { generateForUserId } from '../services/userService.js'
 import { updateAllUsers } from '../services/userService.js'
 
 export const discoverRouter = Router()
+
+discoverRouter.get('/history/:userId', async (req, res) => {
+  try {
+    const tracks = await listDiscoverHistory(
+      req.params.userId,
+      clampHistoryLimit(req.query.limit)
+    )
+    res.json({ tracks })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'History request failed'
+    res.status(500).json({ error: message })
+  }
+})
+
+discoverRouter.post('/history', async (req, res) => {
+  try {
+    const { userId, accessToken, batchId, tracks } = req.body as {
+      userId?: string
+      accessToken?: string
+      batchId?: string
+      tracks?: DiscoverTrackInput[]
+    }
+
+    if (!userId || !accessToken || !batchId || !Array.isArray(tracks)) {
+      res.status(400).json({
+        error: 'userId, accessToken, batchId, and tracks are required',
+      })
+      return
+    }
+
+    await validateUser(userId, accessToken)
+    const inserted = await recordDiscoverBatch(userId, batchId, tracks)
+    res.json({ ok: true, inserted })
+  } catch (err) {
+    const status = err instanceof SpotifyApiError ? err.status : 500
+    const message = err instanceof Error ? err.message : 'History save failed'
+    res.status(status).json({ error: message })
+  }
+})
 
 discoverRouter.post('/generate', async (req, res) => {
   try {

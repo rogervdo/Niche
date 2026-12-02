@@ -1,37 +1,14 @@
 import type { PlaylistTrackEntry, SpotifyPlaylist } from '../spotify/types'
-import { isBackendAvailable } from './client'
-import { API_BASE } from './base'
+import { isBackendReady, resetBackendProbe } from './client'
+import { apiJson } from './http'
 import { getAccessToken } from '../spotify/auth'
 
-let backendCacheEnabled: boolean | null = null
-
 export async function isPlaylistCacheApiEnabled(): Promise<boolean> {
-  if (backendCacheEnabled === null) {
-    backendCacheEnabled = await isBackendAvailable()
-  }
-  return backendCacheEnabled
+  return isBackendReady()
 }
 
 export function resetPlaylistCacheApiProbe(): void {
-  backendCacheEnabled = null
-}
-
-async function cacheFetch<T>(
-  path: string,
-  init?: RequestInit
-): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-  })
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string }
-  if (!res.ok) {
-    throw new Error(data.error ?? `Cache API error (${res.status})`)
-  }
-  return data
+  resetBackendProbe()
 }
 
 export async function fetchPlaylistsFromCache(
@@ -42,7 +19,7 @@ export async function fetchPlaylistsFromCache(
   if (!(await isPlaylistCacheApiEnabled())) return null
   try {
     const accessToken = await getAccessToken()
-    const data = await cacheFetch<{
+    const data = await apiJson<{
       playlists: SpotifyPlaylist[]
       cached: boolean
     }>('/api/cache/playlists', {
@@ -63,7 +40,7 @@ export async function savePlaylistsToRemoteCache(
   if (!(await isPlaylistCacheApiEnabled())) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch('/api/cache/playlists', {
+    await apiJson('/api/cache/playlists', {
       method: 'PUT',
       body: JSON.stringify({ userId, accessToken, market, playlists }),
     })
@@ -81,7 +58,7 @@ export async function fetchPlaylistTracksFromCache(
   if (!(await isPlaylistCacheApiEnabled())) return null
   try {
     const accessToken = await getAccessToken()
-    const data = await cacheFetch<{
+    const data = await apiJson<{
       entries: PlaylistTrackEntry[]
       cached: boolean
     }>(`/api/cache/playlists/${encodeURIComponent(playlistId)}/tracks`, {
@@ -103,7 +80,7 @@ export async function savePlaylistTracksToRemoteCache(
   if (!(await isPlaylistCacheApiEnabled())) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch(`/api/cache/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+    await apiJson(`/api/cache/playlists/${encodeURIComponent(playlistId)}/tracks`, {
       method: 'PUT',
       body: JSON.stringify({ userId, accessToken, market, entries }),
     })
@@ -116,7 +93,7 @@ export async function clearRemotePlaylistCache(userId: string): Promise<void> {
   if (!(await isPlaylistCacheApiEnabled())) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch('/api/cache', {
+    await apiJson('/api/cache', {
       method: 'DELETE',
       body: JSON.stringify({ userId, accessToken }),
     })
@@ -133,7 +110,7 @@ export async function enrichEntriesFromRemoteCache(
   if (!(await isPlaylistCacheApiEnabled())) return null
   try {
     const accessToken = await getAccessToken()
-    const data = await cacheFetch<{ entries: PlaylistTrackEntry[] }>(
+    const data = await apiJson<{ entries: PlaylistTrackEntry[] }>(
       '/api/cache/tracks/enrich',
       {
         method: 'POST',
@@ -153,7 +130,7 @@ export async function fetchAudioFeaturesFromRemoteCache(
   if (!(await isPlaylistCacheApiEnabled())) return null
   try {
     const accessToken = await getAccessToken()
-    const data = await cacheFetch<{
+    const data = await apiJson<{
       features: Record<string, import('../spotify/types').AudioFeatures>
     }>('/api/cache/tracks/audio-features', {
       method: 'POST',
@@ -172,7 +149,7 @@ export async function fetchLikedTrackIdsFromRemoteCache(
   if (!(await isPlaylistCacheApiEnabled())) return null
   try {
     const accessToken = await getAccessToken()
-    const data = await cacheFetch<{
+    const data = await apiJson<{
       trackIds: string[]
       cached: boolean
     }>('/api/cache/liked-tracks', {
@@ -192,7 +169,7 @@ export async function addTracksToRemoteLikedCache(
   if (!(await isPlaylistCacheApiEnabled()) || !trackIds.length) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch('/api/cache/liked-tracks/add', {
+    await apiJson('/api/cache/liked-tracks/add', {
       method: 'POST',
       body: JSON.stringify({ userId, accessToken, trackIds }),
     })
@@ -208,7 +185,7 @@ export async function removeTracksFromRemoteLikedCache(
   if (!(await isPlaylistCacheApiEnabled()) || !trackIds.length) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch('/api/cache/liked-tracks/remove', {
+    await apiJson('/api/cache/liked-tracks/remove', {
       method: 'POST',
       body: JSON.stringify({ userId, accessToken, trackIds }),
     })
@@ -225,7 +202,7 @@ export async function invalidateRemotePlaylistTracks(
   if (!(await isPlaylistCacheApiEnabled())) return
   try {
     const accessToken = await getAccessToken()
-    await cacheFetch(
+    await apiJson(
       `/api/cache/playlists/${encodeURIComponent(playlistId)}/tracks`,
       {
         method: 'DELETE',
