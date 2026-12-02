@@ -524,10 +524,6 @@ function openDiscover(): void {
       currentView = 'dashboard'
       activeDetailPlaylistId = null
       renderDashboard()
-    },
-    (playlistId) => {
-      currentView = 'detail'
-      openPlaylist(playlistId)
     }
   )
 }

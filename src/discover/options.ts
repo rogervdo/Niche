@@ -101,7 +101,6 @@ export function formatListenerCap(cap: number): string {
 }
 
 const OPTIONS_KEY = 'niche_discover_options'
-const PLAYLIST_ID_KEY = 'niche_discover_playlist_id'
 
 export function loadOptions(): PlaylistOptions {
   const raw = localStorage.getItem(OPTIONS_KEY)
@@ -140,12 +139,4 @@ export function loadOptions(): PlaylistOptions {
 
 export function saveOptions(options: PlaylistOptions): void {
   localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))
-}
-
-export function loadDiscoverPlaylistId(): string | null {
-  return localStorage.getItem(PLAYLIST_ID_KEY)
-}
-
-export function saveDiscoverPlaylistId(id: string): void {
-  localStorage.setItem(PLAYLIST_ID_KEY, id)
 }

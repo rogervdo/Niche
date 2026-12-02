@@ -16,7 +16,7 @@ import {
   genreSearchTermsFromTargets,
   recommendationSeedGenres,
 } from './genres'
-import { spotifyFetch } from '../spotify/api'
+import { spotifyFetch, getArtistTopTracks } from '../spotify/api'
 import {
   batchGetArtists,
   type SpotifyArtistFull,
@@ -24,15 +24,33 @@ import {
 
 export type { SpotifyArtistFull } from '../spotify/artists'
 
-const PLAYLIST_SIZE = 30
+const BATCH_SIZE = 30
 const RELATED_PER_ANCHOR = 40
 const SEARCH_LIMIT = 50
 const SEARCH_PAGES = 2
 const MAX_CANDIDATES = 500
 const RANK_POOL_SHUFFLE = 100
 
+/** One track per discovered artist, shaped for the feed and for history. */
+export interface DiscoverTrack {
+  trackId: string
+  artistId: string
+  artistName: string
+  trackName: string
+  albumImageUrl: string | null
+  previewUrl: string | null
+  externalUrl: string
+}
+
+/** Tracks and artists this user has already been served. */
+export interface ServedHistory {
+  trackIds: Set<string>
+  artistIds: Set<string>
+}
+
 interface ScoredArtist {
   id: string
+  name: string
   score: number
 }
 
@@ -87,16 +105,23 @@ function deriveTargetGenres(
     .map(([g]) => g)
 }
 
-function scoreArtist(
-  artist: SpotifyArtistFull,
-  targets: string[],
-  [popMin, popMax]: [number, number],
-  maxListeners: number,
-  excludeIds: Set<string>,
-  knownArtistIds: Set<string>,
-  mode: RankMode,
+interface RankContext {
+  targets: string[]
+  popularity: [number, number]
+  maxListeners: number
+  excludeIds: Set<string>
+  knownArtistIds: Set<string>
+  servedArtistIds: Set<string>
+  mode: RankMode
   requireGenreMatch: boolean
-): number {
+}
+
+function scoreArtist(artist: SpotifyArtistFull, ctx: RankContext): number {
+  const { targets, maxListeners, excludeIds, knownArtistIds, servedArtistIds } =
+    ctx
+  const [popMin, popMax] = ctx.popularity
+  const { mode, requireGenreMatch } = ctx
+
   if (excludeIds.has(artist.id)) return -1
 
   const pop = artist.popularity ?? 0
@@ -139,6 +164,8 @@ function scoreArtist(
   if (artist.genres.length >= 2) score += 2
 
   if (knownArtistIds.has(artist.id)) score -= 15
+  // Already-served artists are deprioritized, not blocked — the pool can run dry.
+  if (servedArtistIds.has(artist.id)) score -= 10
 
   return score
 }
@@ -323,46 +350,39 @@ async function gatherCandidateArtistIds(
 
 function rankNicheArtists(
   candidates: SpotifyArtistFull[],
-  targets: string[],
-  popularity: [number, number],
-  maxListeners: number,
-  excludeIds: Set<string>,
-  knownArtistIds: Set<string>,
-  mode: RankMode,
-  requireGenreMatch: boolean
+  ctx: RankContext
 ): ScoredArtist[] {
   const scored: ScoredArtist[] = []
   for (const artist of candidates) {
-    const score = scoreArtist(
-      artist,
-      targets,
-      popularity,
-      maxListeners,
-      excludeIds,
-      knownArtistIds,
-      mode,
-      requireGenreMatch
-    )
-    if (score > 0) scored.push({ id: artist.id, score })
+    const score = scoreArtist(artist, ctx)
+    if (score > 0) scored.push({ id: artist.id, name: artist.name, score })
   }
   scored.sort((a, b) => b.score - a.score)
   return scored
 }
 
-async function getArtistTopTrackUri(
+async function getArtistTopTrack(
   artistId: string,
   market: string
-): Promise<string | null> {
+): Promise<DiscoverTrack | null> {
   try {
-    const res = await spotifyFetch<{
-      tracks: { uri: string; popularity: number }[]
-    }>(`/artists/${artistId}/top-tracks?market=${market}`)
-    const tracks = res.tracks ?? []
+    const tracks = await getArtistTopTracks(artistId, market)
     if (!tracks.length) return null
     const best = [...tracks].sort(
       (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)
     )[0]
-    return best?.uri ?? null
+    if (!best) return null
+    return {
+      trackId: best.id,
+      artistId,
+      artistName: '',
+      trackName: best.name,
+      albumImageUrl: best.album?.images?.[0]?.url ?? null,
+      previewUrl: best.preview_url ?? null,
+      externalUrl:
+        best.external_urls?.spotify ??
+        `https://open.spotify.com/track/${best.id}`,
+    }
   } catch {
     return null
   }
@@ -373,40 +393,45 @@ function diversifyRanked(ranked: ScoredArtist[]): ScoredArtist[] {
   return [...head, ...ranked.slice(RANK_POOL_SHUFFLE)]
 }
 
-async function fillPlaylistFromRanked(
+async function fillBatchFromRanked(
   ranked: ScoredArtist[],
   market: string,
   limit: number,
   knownArtistIds: Set<string>,
   allowKnownArtists: boolean,
+  served: ServedHistory,
   skipArtistIds: Set<string> = new Set()
-): Promise<{ uris: string[]; artistCount: number; usedIds: Set<string> }> {
-  const uris: string[] = []
+): Promise<{ tracks: DiscoverTrack[]; artistCount: number; usedIds: Set<string> }> {
+  const tracks: DiscoverTrack[] = []
   const usedArtists = new Set<string>()
 
-  for (const { id } of ranked) {
-    if (uris.length >= limit) break
+  for (const { id, name } of ranked) {
+    if (tracks.length >= limit) break
     if (usedArtists.has(id) || skipArtistIds.has(id)) continue
     if (!allowKnownArtists && knownArtistIds.has(id)) continue
-    const uri = await getArtistTopTrackUri(id, market)
-    if (!uri) continue
+    const track = await getArtistTopTrack(id, market)
+    if (!track) continue
+    // Hard stop: a track we've already served never comes back.
+    if (served.trackIds.has(track.trackId)) continue
+    track.artistName = name || track.artistName
     usedArtists.add(id)
-    uris.push(uri)
+    tracks.push(track)
   }
 
-  return { uris, artistCount: usedArtists.size, usedIds: usedArtists }
+  return { tracks, artistCount: usedArtists.size, usedIds: usedArtists }
 }
 
 export interface ArtistDiscoverResult {
-  uris: string[]
+  tracks: DiscoverTrack[]
   artistCount: number
   targetGenres: string[]
 }
 
-export async function pickPlaylistFromNicheArtists(
+export async function pickTracksFromNicheArtists(
   options: PlaylistOptions,
   knownArtistIds: Set<string>,
-  market: string
+  market: string,
+  served: ServedHistory = { trackIds: new Set(), artistIds: new Set() }
 ): Promise<ArtistDiscoverResult> {
   const anchorIds = parseAnchorArtistIds(options.anchorArtistIds)
   const userSetGenres = options.genres.length > 0
@@ -457,51 +482,52 @@ export async function pickPlaylistFromNicheArtists(
     : ['relaxed', 'popularity-only']
   const requireGenreMatch = userSetGenres
 
-  let uris: string[] = []
+  const tracks: DiscoverTrack[] = []
   let artistCount = 0
   const pickedArtistIds = new Set<string>()
 
   for (const mode of modes) {
     const ranked = diversifyRanked(
-      rankNicheArtists(
-        candidates,
-        targetGenres,
-        options.artistPopularity,
-        options.maxListeners,
+      rankNicheArtists(candidates, {
+        targets: targetGenres,
+        popularity: options.artistPopularity,
+        maxListeners: options.maxListeners,
         excludeIds,
         knownArtistIds,
+        servedArtistIds: served.artistIds,
         mode,
-        requireGenreMatch
-      )
+        requireGenreMatch,
+      })
     )
-    const remaining = PLAYLIST_SIZE - uris.length
+    const remaining = BATCH_SIZE - tracks.length
     if (remaining <= 0) break
 
     const allowKnown = !requireGenreMatch && mode === 'popularity-only'
-    const filled = await fillPlaylistFromRanked(
+    const filled = await fillBatchFromRanked(
       ranked,
       market,
       remaining,
       knownArtistIds,
       allowKnown,
+      served,
       pickedArtistIds
     )
-    uris.push(...filled.uris)
+    tracks.push(...filled.tracks)
     for (const id of filled.usedIds) pickedArtistIds.add(id)
     artistCount = pickedArtistIds.size
-    if (uris.length >= PLAYLIST_SIZE) break
+    if (tracks.length >= BATCH_SIZE) break
   }
 
-  if (!uris.length) {
+  if (!tracks.length) {
     const withGenres = candidates.filter((a) => a.genres.length > 0).length
     throw new Error(
       `No new artists passed filters (${candidates.length} candidates, ${withGenres} with genre tags). ` +
-        `Widen popularity, simplify genres (e.g. "country"), or add anchor artist IDs to branch from.`
+        `Widen popularity, simplify genres (e.g. "country"), add anchor artist IDs, or clear discover history.`
     )
   }
 
   return {
-    uris,
+    tracks,
     artistCount,
     targetGenres: userSetGenres ? options.genres : targetGenres,
   }

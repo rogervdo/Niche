@@ -1,15 +1,11 @@
-import { generateDiscoverPlaylist } from './engine'
+import { generateDiscoverFeed } from './engine'
 import {
-  generatePlaylist,
-  getUser,
-  isBackendAvailable,
-  restoreUserOptions,
-  saveUserOptions,
-  subscribe,
-  unsubscribe,
-  type PublicUser,
-} from '../api/client'
-import { getAccessToken, getRefreshToken } from '../spotify/auth'
+  recordBatch,
+  servedArtistIdsSince,
+  servedTrackIds,
+  syncHistory,
+  type DiscoverTrackRecord,
+} from './history'
 import {
   DEFAULT_OPTIONS,
   formatListenerCap,
@@ -21,84 +17,134 @@ import {
   sliderIndexToListenerCap,
   type PlaylistOptions,
 } from './options'
+import { loadBookmarks, toggleBookmark } from '../bookmarks/store'
+import { addToCart, getCartTrackIds } from '../cart/cart'
+import { getTracksByIds } from '../spotify/api'
+import { resolvePreviewUrl } from '../spotify/preview'
+import { playPreview, unlockPreviewAudio } from '../playlist/previewPlayer'
+import { escapeHtml } from '../listening/shared'
 
-function dailySection(): string {
-  if (!backendReady) {
-    return `
-      <section class="discover-panel discover-panel-muted">
-        <h2>Daily auto-update</h2>
-        <p class="panel-desc">Start the API server (<code>npm run dev:api</code>) to enable scheduled daily playlist updates.</p>
-      </section>
-    `
-  }
-
-  if (subscribedUser) {
-    return `
-      <section class="discover-panel discover-panel-success">
-        <h2>Daily auto-update <span class="badge badge-on">Enabled</span></h2>
-        <p class="panel-desc">
-          Your <strong>Niche Daily</strong> playlist updates automatically each morning.
-          Last updated: ${formatLastUpdated(subscribedUser.lastUpdated)}.
-        </p>
-        <button type="button" class="btn-ghost" id="unsubscribe-btn">Disable daily updates</button>
-      </section>
-    `
-  }
-
-  return `
-    <section class="discover-panel">
-      <h2>Daily auto-update</h2>
-      <p class="panel-desc">
-        Save your refresh token on the server and regenerate <strong>Niche Daily</strong> every day.
-      </p>
-      <button type="button" class="btn-ghost" id="subscribe-btn">Enable daily updates</button>
-    </section>
-  `
-}
-
-function formatLastUpdated(iso: string | null): string {
-  if (!iso) return 'Never'
-  return new Date(iso).toLocaleString()
+interface FeedBatch {
+  batchId: string
+  servedAt: string
+  tracks: DiscoverTrackRecord[]
 }
 
 let options: PlaylistOptions = loadOptions()
-let backendReady = false
-let subscribedUser: PublicUser | null = null
 
-async function loadBackendState(userId: string): Promise<void> {
-  backendReady = await isBackendAvailable()
-  subscribedUser = backendReady ? (await getUser(userId))?.user ?? null : null
-  if (subscribedUser) {
-    options = {
-      ...subscribedUser.playlistOptions,
-      anchorArtistIds: [...(subscribedUser.playlistOptions.anchorArtistIds ?? [])],
-      excludePlaylistIds: [
-        ...(subscribedUser.playlistOptions.excludePlaylistIds ?? []),
-      ],
-      genres: [...(subscribedUser.playlistOptions.genres ?? [])],
-    }
-  } else {
-    options = loadOptions()
-  }
+function formatBatchTime(iso: string): string {
+  return new Date(iso).toLocaleString()
 }
 
-async function persistOptions(userId: string): Promise<void> {
-  if (subscribedUser) {
-    const accessToken = await getAccessToken()
-    subscribedUser = await saveUserOptions(userId, accessToken, options)
-  } else {
-    saveOptions(options)
+/** Group newest-first records into batches, ordered by their newest track. */
+function groupBatches(records: DiscoverTrackRecord[]): FeedBatch[] {
+  const map = new Map<string, FeedBatch>()
+  for (const record of records) {
+    const existing = map.get(record.batchId)
+    if (existing) {
+      existing.tracks.push(record)
+    } else {
+      map.set(record.batchId, {
+        batchId: record.batchId,
+        servedAt: record.servedAt,
+        tracks: [record],
+      })
+    }
   }
+  return [...map.values()].sort((a, b) => b.servedAt.localeCompare(a.servedAt))
+}
+
+function trackRowHtml(
+  track: DiscoverTrackRecord,
+  bookmarkedArtists: Set<string>,
+  cartTrackIds: Set<string>
+): string {
+  const art = track.albumImageUrl
+    ? `<img class="feed-art" src="${escapeHtml(track.albumImageUrl)}" alt="" width="44" height="44" loading="lazy" />`
+    : `<span class="feed-art feed-art-empty" aria-hidden="true">♪</span>`
+  const bookmarked = bookmarkedArtists.has(track.artistId)
+  const inCart = cartTrackIds.has(track.trackId)
+  const trackId = escapeHtml(track.trackId)
+
+  return `
+    <div class="feed-row">
+      ${art}
+      <div class="feed-meta">
+        <a class="feed-title" href="${escapeHtml(track.externalUrl ?? '#')}" target="_blank" rel="noreferrer">${escapeHtml(track.trackName)}</a>
+        <span class="feed-artist">${escapeHtml(track.artistName)}</span>
+      </div>
+      <div class="feed-actions">
+        <button type="button" class="feed-btn feed-play" data-track-id="${trackId}" data-preview-url="${escapeHtml(track.previewUrl ?? '')}">Play</button>
+        <button type="button" class="feed-btn feed-cart" data-track-id="${trackId}">${inCart ? 'In cart' : 'Add'}</button>
+        <button
+          type="button"
+          class="feed-btn feed-bookmark${bookmarked ? ' is-active' : ''}"
+          data-artist-id="${escapeHtml(track.artistId)}"
+          data-artist-name="${escapeHtml(track.artistName)}"
+          title="Bookmark artist"
+          aria-pressed="${bookmarked}"
+        >${bookmarked ? '★' : '☆'}</button>
+      </div>
+    </div>
+  `
+}
+
+function batchHtml(
+  batch: FeedBatch,
+  bookmarkedArtists: Set<string>,
+  cartTrackIds: Set<string>
+): string {
+  return `
+    <div class="feed-batch">
+      <div class="feed-batch-head">
+        <span>${escapeHtml(formatBatchTime(batch.servedAt))}</span>
+        <span class="feed-count">${batch.tracks.length} tracks</span>
+      </div>
+      ${batch.tracks
+        .map((track) => trackRowHtml(track, bookmarkedArtists, cartTrackIds))
+        .join('')}
+    </div>
+  `
+}
+
+function feedHtml(history: DiscoverTrackRecord[], userId: string): string {
+  if (!history.length) {
+    return `<p class="panel-desc feed-empty">Nothing yet. Pick your genres below and hit <strong>Find new music</strong>.</p>`
+  }
+
+  const bookmarkedArtists = new Set(
+    loadBookmarks(userId)
+      .filter((b) => b.kind === 'artist')
+      .map((b) => b.itemId)
+  )
+  const cartTrackIds = new Set(getCartTrackIds())
+
+  const [latest, ...earlier] = groupBatches(history)
+  const latestHtml = latest
+    ? batchHtml(latest, bookmarkedArtists, cartTrackIds)
+    : ''
+  const earlierHtml = earlier.length
+    ? `
+      <details class="feed-history">
+        <summary>Earlier discoveries (${earlier.length} ${earlier.length === 1 ? 'batch' : 'batches'})</summary>
+        ${earlier
+          .map((batch) => batchHtml(batch, bookmarkedArtists, cartTrackIds))
+          .join('')}
+      </details>
+    `
+    : ''
+
+  return latestHtml + earlierHtml
 }
 
 export async function renderDiscoverView(
   root: HTMLElement,
   userId: string,
   market: string,
-  onBack: () => void,
-  onOpenPlaylist: (playlistId: string) => void
+  onBack: () => void
 ): Promise<void> {
-  await loadBackendState(userId)
+  options = loadOptions()
+  let history = await syncHistory(userId)
 
   const [popMin, popMax] = options.artistPopularity
   const maxListenersIdx = listenerCapToSliderIndex(options.maxListeners)
@@ -116,12 +162,15 @@ export async function renderDiscoverView(
         <p class="eyebrow">Discover Daily</p>
         <h1>New niche artists</h1>
         <p class="lede">
-          Discovers <strong>new artists</strong> by genre search — not your listening history.
-          Optionally branch from anchor artists you choose (their related artists; anchors won’t appear on the playlist).
+          Finds <strong>new artists</strong> by genre search — not your listening history.
+          Results live here, and tracks you've already been served never come back.
         </p>
       </header>
 
-      ${dailySection()}
+      <section class="discover-panel">
+        <h2>Your discoveries</h2>
+        <div id="feed-container">${feedHtml(history, userId)}</div>
+      </section>
 
       <section class="discover-panel">
         <h2>Genres</h2>
@@ -141,7 +190,7 @@ export async function renderDiscoverView(
         <h2>Exclude playlists <span class="hint">(optional, max 10)</span></h2>
         <p class="panel-desc">
           Spotify playlist links or IDs, one per line. Every artist on these playlists is
-          <strong>blocked</strong> from Niche Daily (e.g. your main library, past Niche Daily runs, or a “already know” list).
+          <strong>blocked</strong> from discovery (e.g. your main library or an “already know” list).
         </p>
         <textarea class="anchor-input" id="exclude-playlists-input" rows="3" placeholder="https://open.spotify.com/playlist/...">${excludePlaylistsValue.replace(/</g, '&lt;')}</textarea>
       </section>
@@ -194,7 +243,7 @@ export async function renderDiscoverView(
       </section>
 
       <div class="discover-actions">
-        <button type="button" class="btn-spotify" id="generate-btn">Generate Niche Daily</button>
+        <button type="button" class="btn-spotify" id="generate-btn">Find new music</button>
         <button type="button" class="btn-ghost" id="reset-options">Reset defaults</button>
         <p class="discover-note" id="discover-status"></p>
       </div>
@@ -202,6 +251,10 @@ export async function renderDiscoverView(
   `
 
   document.getElementById('discover-back')!.addEventListener('click', onBack)
+
+  const feed = document.getElementById('feed-container')!
+  const status = document.getElementById('discover-status')!
+  const generateBtn = document.getElementById('generate-btn') as HTMLButtonElement
 
   const applyFollowerCap = (cap: number): void => {
     options.maxListeners = cap
@@ -252,13 +305,13 @@ export async function renderDiscoverView(
     )
     applyFollowerCap(sliderIndexToListenerCap(listenersIdx))
 
-    void persistOptions(userId)
+    saveOptions(options)
   }
 
   const syncFollowerCapFromInput = (): void => {
     const input = document.getElementById('max-followers-input') as HTMLInputElement
     applyFollowerCap(parseFollowerCapInput(input.value))
-    void persistOptions(userId)
+    saveOptions(options)
   }
 
   document.getElementById('genre-input')!.addEventListener('change', syncOptionsFromDom)
@@ -271,103 +324,109 @@ export async function renderDiscoverView(
   document.getElementById('max-listeners')!.addEventListener('input', syncOptionsFromDom)
   document.getElementById('max-followers-input')!.addEventListener('change', syncFollowerCapFromInput)
 
-  document.getElementById('reset-options')!.addEventListener('click', async () => {
-    if (subscribedUser) {
-      const accessToken = await getAccessToken()
-      subscribedUser = await restoreUserOptions(userId, accessToken)
-      options = {
-        ...subscribedUser.playlistOptions,
-        anchorArtistIds: [...(subscribedUser.playlistOptions.anchorArtistIds ?? [])],
-        genres: [...(subscribedUser.playlistOptions.genres ?? [])],
-      }
-    } else {
-      options = {
-        ...DEFAULT_OPTIONS,
-        anchorArtistIds: [...DEFAULT_OPTIONS.anchorArtistIds],
-        genres: [...DEFAULT_OPTIONS.genres],
-      }
-      saveOptions(options)
+  document.getElementById('reset-options')!.addEventListener('click', () => {
+    options = {
+      ...DEFAULT_OPTIONS,
+      anchorArtistIds: [...DEFAULT_OPTIONS.anchorArtistIds],
+      excludePlaylistIds: [...DEFAULT_OPTIONS.excludePlaylistIds],
+      genres: [...DEFAULT_OPTIONS.genres],
     }
-    await renderDiscoverView(root, userId, market, onBack, onOpenPlaylist)
+    saveOptions(options)
+    void renderDiscoverView(root, userId, market, onBack)
   })
 
-  document.getElementById('subscribe-btn')?.addEventListener('click', async () => {
-    const btn = document.getElementById('subscribe-btn') as HTMLButtonElement
-    const status = document.getElementById('discover-status')!
-    btn.disabled = true
-    status.textContent = 'Enabling daily updates…'
+  feed.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement
+    const play = target.closest<HTMLButtonElement>('.feed-play')
+    const cart = target.closest<HTMLButtonElement>('.feed-cart')
+    const bookmark = target.closest<HTMLButtonElement>('.feed-bookmark')
 
-    try {
-      const refreshToken = getRefreshToken()
-      if (!refreshToken) {
-        throw new Error('No refresh token. Disconnect and connect again.')
-      }
-      syncOptionsFromDom()
-      subscribedUser = await subscribe(userId, refreshToken, options)
-      status.textContent = 'Daily updates enabled. Your Niche Daily playlist was generated.'
-      status.className = 'discover-note discover-note-success'
-      await renderDiscoverView(root, userId, market, onBack, onOpenPlaylist)
-    } catch (e) {
-      status.textContent = e instanceof Error ? e.message : String(e)
-      status.className = 'discover-note discover-note-error'
-      btn.disabled = false
+    if (play) {
+      void (async () => {
+        const trackId = play.dataset.trackId ?? ''
+        const previewUrl = play.dataset.previewUrl || null
+        unlockPreviewAudio()
+        const label = play.textContent
+        play.textContent = '…'
+        play.disabled = true
+        try {
+          const url = await resolvePreviewUrl(trackId, previewUrl)
+          if (!url) {
+            play.textContent = 'None'
+            return
+          }
+          const ok = await playPreview(url)
+          play.textContent = ok ? 'Playing' : 'Error'
+        } finally {
+          play.disabled = false
+          if (play.textContent === '…') play.textContent = label ?? 'Play'
+        }
+      })()
+      return
+    }
+
+    if (cart) {
+      void (async () => {
+        const trackId = cart.dataset.trackId
+        if (!trackId) return
+        cart.disabled = true
+        try {
+          const [track] = await getTracksByIds([trackId])
+          if (!track) {
+            cart.textContent = 'Unavailable'
+            return
+          }
+          addToCart(track)
+          cart.textContent = 'In cart'
+        } catch {
+          cart.textContent = 'Failed'
+        } finally {
+          cart.disabled = false
+        }
+      })()
+      return
+    }
+
+    if (bookmark) {
+      const artistId = bookmark.dataset.artistId
+      if (!artistId) return
+      const artistName = bookmark.dataset.artistName ?? ''
+      void toggleBookmark(userId, 'artist', artistId, { name: artistName }).then(
+        (result) => {
+          bookmark.classList.toggle('is-active', result.bookmarked)
+          bookmark.textContent = result.bookmarked ? '★' : '☆'
+          bookmark.setAttribute('aria-pressed', String(result.bookmarked))
+        }
+      )
     }
   })
 
-  document.getElementById('unsubscribe-btn')?.addEventListener('click', async () => {
-    const btn = document.getElementById('unsubscribe-btn') as HTMLButtonElement
-    btn.disabled = true
-    try {
-      const accessToken = await getAccessToken()
-      await unsubscribe(userId, accessToken)
-      subscribedUser = null
-      await renderDiscoverView(root, userId, market, onBack, onOpenPlaylist)
-    } catch (e) {
-      const status = document.getElementById('discover-status')!
-      status.textContent = e instanceof Error ? e.message : String(e)
-      status.className = 'discover-note discover-note-error'
-      btn.disabled = false
-    }
-  })
-
-  document.getElementById('generate-btn')!.addEventListener('click', async () => {
+  generateBtn.addEventListener('click', async () => {
     syncOptionsFromDom()
-    const btn = document.getElementById('generate-btn') as HTMLButtonElement
-    const status = document.getElementById('discover-status')!
-    btn.disabled = true
+    generateBtn.disabled = true
     status.textContent = 'Finding niche artists…'
     status.className = 'discover-note'
 
     try {
-      await persistOptions(userId)
-
-      const result =
-        subscribedUser && backendReady
-          ? await generatePlaylist(userId, market)
-          : await generateDiscoverPlaylist(userId, options, market)
-
-      const genreNote =
-        result.targetGenres?.length
-          ? ` Genres: ${result.targetGenres.join(', ')}.`
-          : ''
-      status.innerHTML = `Added <strong>${result.trackCount}</strong> tracks from <strong>${result.artistCount ?? result.trackCount}</strong> new artists.${genreNote} <a href="${result.playlistUrl}" target="_blank" rel="noreferrer">Open in Spotify</a> or <button type="button" class="link-btn" id="view-generated">view here</button>.`
-      status.className = 'discover-note discover-note-success'
-      document.getElementById('view-generated')?.addEventListener('click', () => {
-        onOpenPlaylist(result.playlistId)
+      const result = await generateDiscoverFeed(options, market, {
+        trackIds: servedTrackIds(userId),
+        artistIds: servedArtistIdsSince(userId),
       })
 
-      if (subscribedUser) {
-        subscribedUser = {
-          ...subscribedUser,
-          playlistId: result.playlistId,
-          lastUpdated: new Date().toISOString(),
-        }
-      }
+      const records = await recordBatch(userId, result.tracks)
+      history = [...records, ...history]
+      feed.innerHTML = feedHtml(history, userId)
+
+      const genreNote = result.targetGenres.length
+        ? ` Genres: ${result.targetGenres.join(', ')}.`
+        : ''
+      status.textContent = `Found ${result.tracks.length} tracks from ${result.artistCount} new artists.${genreNote}`
+      status.className = 'discover-note discover-note-success'
     } catch (e) {
       status.textContent = e instanceof Error ? e.message : String(e)
       status.className = 'discover-note discover-note-error'
     } finally {
-      btn.disabled = false
+      generateBtn.disabled = false
     }
   })
 }
