@@ -18,10 +18,16 @@ export interface DiscoverFeedResult {
   targetGenres: string[]
 }
 
+export interface DiscoverFeedInput {
+  served?: ServedHistory
+  /** Hard-blocked artist IDs — bookmarked artists never appear in the feed. */
+  excludeArtistIds?: Set<string>
+}
+
 export async function generateDiscoverFeed(
   options: PlaylistOptions,
   market = 'US',
-  served: ServedHistory = { trackIds: new Set(), artistIds: new Set() }
+  input: DiscoverFeedInput = {}
 ): Promise<DiscoverFeedResult> {
   if (!options.genres.length && !options.anchorArtistIds.length) {
     throw new Error(
@@ -32,7 +38,13 @@ export async function generateDiscoverFeed(
   const knownArtistIds = await fetchKnownArtistIds()
 
   const { tracks, artistCount, targetGenres } =
-    await pickTracksFromNicheArtists(options, knownArtistIds, market, served)
+    await pickTracksFromNicheArtists(
+      options,
+      knownArtistIds,
+      market,
+      input.served ?? { trackIds: new Set<string>(), artistIds: new Set<string>() },
+      input.excludeArtistIds ?? new Set<string>()
+    )
 
   return { tracks, artistCount, targetGenres }
 }

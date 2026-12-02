@@ -1042,6 +1042,16 @@ code {
   margin: 0.25rem 0 0;
 }
 
+.bookmark-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bookmark-search .genre-input {
+  flex: 1 1 auto;
+}
+
 .feed-history {
   margin-top: 1rem;
 }

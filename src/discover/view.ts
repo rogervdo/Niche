@@ -409,8 +409,15 @@ export async function renderDiscoverView(
 
     try {
       const result = await generateDiscoverFeed(options, market, {
-        trackIds: servedTrackIds(userId),
-        artistIds: servedArtistIdsSince(userId),
+        served: {
+          trackIds: servedTrackIds(userId),
+          artistIds: servedArtistIdsSince(userId),
+        },
+        excludeArtistIds: new Set(
+          loadBookmarks(userId)
+            .filter((b) => b.kind === 'artist')
+            .map((b) => b.itemId)
+        ),
       })
 
       const records = await recordBatch(userId, result.tracks)

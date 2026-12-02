@@ -346,6 +346,34 @@ export async function searchArtistId(
   return res.artists?.items?.[0]?.id ?? null
 }
 
+export interface ArtistSearchResult {
+  id: string
+  name: string
+  genres: string[]
+  popularity: number
+  followers: { total: number }
+  images: { url: string; width?: number | null; height?: number | null }[] | null
+}
+
+/** Artist search for the bookmarks view (returns full artist objects). */
+export async function searchArtists(
+  query: string,
+  market?: string,
+  limit = 12
+): Promise<ArtistSearchResult[]> {
+  const q = query.trim()
+  if (!q) return []
+  const marketParam = market ? `&market=${encodeURIComponent(market)}` : ''
+  const res = await spotifyFetch<{
+    artists?: { items: (ArtistSearchResult | null)[] }
+  }>(
+    `/search?type=artist&q=${encodeURIComponent(q)}&limit=${limit}${marketParam}`
+  )
+  return (res.artists?.items ?? []).filter(
+    (a): a is ArtistSearchResult => Boolean(a?.id)
+  )
+}
+
 export async function getArtistTopTracks(
   artistId: string,
   market?: string

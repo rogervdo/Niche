@@ -431,7 +431,8 @@ export async function pickTracksFromNicheArtists(
   options: PlaylistOptions,
   knownArtistIds: Set<string>,
   market: string,
-  served: ServedHistory = { trackIds: new Set(), artistIds: new Set() }
+  served: ServedHistory = { trackIds: new Set(), artistIds: new Set() },
+  excludeArtistIds: Set<string> = new Set()
 ): Promise<ArtistDiscoverResult> {
   const anchorIds = parseAnchorArtistIds(options.anchorArtistIds)
   const userSetGenres = options.genres.length > 0
@@ -466,7 +467,11 @@ export async function pickTracksFromNicheArtists(
     excludePlaylistIds.length > 0
       ? await fetchArtistIdsFromPlaylists(excludePlaylistIds, market)
       : new Set<string>()
-  const excludeIds = new Set([...anchorIds, ...playlistExcluded])
+  const excludeIds = new Set([
+    ...anchorIds,
+    ...playlistExcluded,
+    ...excludeArtistIds,
+  ])
 
   const candidateIds = await gatherCandidateArtistIds(
     anchorIds,

@@ -39,6 +39,7 @@ import type { PlaylistTrackEntry, SpotifyAlbumFull } from './spotify/types'
 import { mountCartUI, unmountCartUI } from './cart/ui'
 import { mountChatUI, unmountChatUI } from './chat/widget'
 import { renderDiscoverView } from './discover/view'
+import { renderBookmarksView } from './bookmarks/view'
 import { renderRecentView } from './listening/recentView'
 import { disposeTopView, renderTopView } from './listening/topView'
 import { disposeAlbumsView, renderAlbumsView } from './albums/albumsView'
@@ -88,6 +89,7 @@ type AppView =
   | 'recent'
   | 'analysis'
   | 'albums'
+  | 'bookmarks'
 
 type PlaylistSortMode =
   | 'library'
@@ -526,6 +528,20 @@ function openDiscover(): void {
       renderDashboard()
     }
   )
+}
+
+function openBookmarks(): void {
+  currentView = 'bookmarks'
+  activeDetailPlaylistId = null
+  void renderBookmarksView(app, {
+    userId,
+    market: userMarket,
+    onBack: () => {
+      currentView = 'dashboard'
+      activeDetailPlaylistId = null
+      renderDashboard()
+    },
+  })
 }
 
 function openTop(): void {
@@ -1038,6 +1054,7 @@ function renderDashboard(): void {
         <button type="button" class="nav-tab" id="top-tab">Top</button>
         <button type="button" class="nav-tab" id="recent-tab">Recently played</button>
         <button type="button" class="nav-tab" id="discover-tab">Discover Daily</button>
+        <button type="button" class="nav-tab" id="bookmarks-tab">Bookmarks</button>
       </div>
 
       ${statsHtml(activePlaylists())}
@@ -1113,6 +1130,10 @@ function renderDashboard(): void {
 
   document.getElementById('discover-tab')!.addEventListener('click', () => {
     openDiscover()
+  })
+
+  document.getElementById('bookmarks-tab')!.addEventListener('click', () => {
+    openBookmarks()
   })
 
   document.getElementById('logout-btn')!.addEventListener('click', () => {
