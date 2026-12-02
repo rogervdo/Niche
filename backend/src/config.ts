@@ -54,6 +54,8 @@ export const config = {
   port: Number(process.env.PORT ?? 3001),
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
   geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite-preview',
+  /** Gates the /chat route. Off by default while the feature is archived. */
+  chatEnabled: process.env.CHAT_ENABLED === 'true',
   databaseUrl: requirePostgresUrl(),
   get spotify() {
     return getSpotifyConfig()

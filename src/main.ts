@@ -1257,17 +1257,19 @@ async function boot(): Promise<void> {
       openPlaylist: (id) => void openPlaylist(id),
     })
 
-    mountChatUI({
-      getContextInput: () => ({
-        userId,
-        displayName,
-        market: userMarket,
-        view: currentView,
-        playlists,
-        activeDetailPlaylistId,
-        likedSongsTotal,
-      }),
-    })
+    if (import.meta.env.VITE_CHAT_ENABLED === 'true') {
+      mountChatUI({
+        getContextInput: () => ({
+          userId,
+          displayName,
+          market: userMarket,
+          view: currentView,
+          playlists,
+          activeDetailPlaylistId,
+          likedSongsTotal,
+        }),
+      })
+    }
 
     const cached = getCachedPlaylists(userId)
     if (cached) {

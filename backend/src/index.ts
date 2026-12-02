@@ -32,7 +32,9 @@ function createApiRouter(): Router {
   api.use('/cache', ensureDb, cacheRouter)
   api.use('/discover', ensureDb, discoverRouter)
   api.use('/admin', ensureDb, adminRouter)
-  api.use('/chat', chatRouter)
+  if (config.chatEnabled) {
+    api.use('/chat', chatRouter)
+  }
 
   return api
 }

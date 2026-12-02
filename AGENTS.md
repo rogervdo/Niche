@@ -70,6 +70,6 @@ npm run build:api        # backend TypeScript compile (backend/)
 
 ## Environment
 
-- `.env` (root): `VITE_SPOTIFY_CLIENT_ID`, `VITE_REDIRECT_URI`, `VITE_API_BASE_URL` (leave empty in dev — Vite proxies `/api`).
-- `backend/.env`: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DATABASE_URL`, `PORT`, `CRON_SCHEDULE`, `ENCRYPTION_KEY`, `FRONTEND_ORIGIN`, `GEMINI_API_KEY`.
+- `.env` (root): `VITE_SPOTIFY_CLIENT_ID`, `VITE_REDIRECT_URI`, `VITE_API_BASE_URL` (leave empty in dev — Vite proxies `/api`), `VITE_CHAT_ENABLED` (off unless `"true"`).
+- `backend/.env`: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DATABASE_URL`, `PORT`, `CRON_SCHEDULE`, `ENCRYPTION_KEY`, `FRONTEND_ORIGIN`, `GEMINI_API_KEY`, `CHAT_ENABLED` (off unless `"true"`, hides `/api/chat`).
 - `.env` is gitignored. Copy from `.env.example` / `backend/.env.example`.
